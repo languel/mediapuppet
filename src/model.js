@@ -1,3 +1,4 @@
+const CURRENT_DOCUMENT_VERSION = "v0.2";
 let idCounter = 1;
 
 function clone(value) {
@@ -11,9 +12,12 @@ function touchIdCounter(id) {
   }
 }
 
+function defaults(value, fallback) {
+  return value === undefined ? fallback : value;
+}
+
 export function createId(prefix) {
-  const id = `${prefix}_${idCounter++}`;
-  return id;
+  return `${prefix}_${idCounter++}`;
 }
 
 export const MAPPING_OPERATORS = [
@@ -24,6 +28,30 @@ export const MAPPING_OPERATORS = [
   "distance",
 ];
 
+export const MAPPING_CURVES = ["linear", "easeIn", "easeOut"];
+
+export const TARGET_PROPERTY_OPTIONS = {
+  part: [
+    "transform.x",
+    "transform.y",
+    "transform.rotation",
+    "physics.mass",
+  ],
+  connection: [
+    "config.stiffness",
+    "config.damping",
+    "config.restLength",
+    "config.minAngle",
+    "config.maxAngle",
+  ],
+  global: [
+    "settings.gravity.x",
+    "settings.gravity.y",
+    "settings.physicsEnabled",
+    "settings.gravityEnabled",
+  ],
+};
+
 const DEFAULT_PART_SHAPE = {
   type: "polygon",
   points: [
@@ -32,6 +60,8 @@ const DEFAULT_PART_SHAPE = {
     { x: 40, y: 30 },
     { x: -40, y: 30 },
   ],
+  closed: true,
+  source: "generated",
 };
 
 const DEFAULT_PART_VISUAL = {
@@ -86,19 +116,20 @@ const DEFAULT_SETTINGS = {
   mappingsEnabled: false,
   gravity: { x: 0, y: 1 },
   snap: false,
+  mediapipeVisualsEnabled: true,
 };
 
 export class Part {
   constructor(data = {}) {
     this.id = data.id ?? createId("part");
     this.name = data.name ?? `Part ${this.id.split("_").at(-1)}`;
-    this.shape = clone(data.shape ?? DEFAULT_PART_SHAPE);
+    this.shape = clone({ ...DEFAULT_PART_SHAPE, ...(data.shape ?? {}) });
     this.transform = {
-      x: data.transform?.x ?? 0,
-      y: data.transform?.y ?? 0,
-      rotation: data.transform?.rotation ?? 0,
-      scaleX: data.transform?.scaleX ?? 1,
-      scaleY: data.transform?.scaleY ?? 1,
+      x: defaults(data.transform?.x, 0),
+      y: defaults(data.transform?.y, 0),
+      rotation: defaults(data.transform?.rotation, 0),
+      scaleX: defaults(data.transform?.scaleX, 1),
+      scaleY: defaults(data.transform?.scaleY, 1),
     };
     this.visual = {
       ...DEFAULT_PART_VISUAL,
@@ -135,12 +166,7 @@ export class Connection {
     this.kind = data.kind ?? "joint";
     this.a = clone(data.a ?? { partId: null, anchorId: null });
     this.b = clone(data.b ?? { partId: null, anchorId: null });
-    this.config = clone(
-      data.config ??
-        (this.kind === "spring"
-          ? { stiffness: 0.2, damping: 0.1, restLength: 80 }
-          : { minAngle: -Math.PI, maxAngle: Math.PI })
-    );
+    this.config = clone(getDefaultConnectionConfig(this.kind, data.config));
     touchIdCounter(this.id);
   }
 
@@ -176,7 +202,7 @@ export class Mapping {
       authoringFlow: "source-first",
       ...(data.ui ?? {}),
     });
-    this.enabled = data.enabled ?? true;
+    this.enabled = defaults(data.enabled, true);
     touchIdCounter(this.id);
   }
 
@@ -199,15 +225,18 @@ export class Mapping {
 
 export class Puppet {
   constructor(data = {}) {
-    this.version = data.version ?? "v0";
-    this.id = data.id ?? createId("puppet");
-    this.name = data.name ?? "Untitled Puppet";
-    this.parts = (data.parts ?? []).map((part) => Part.fromJSON(part));
-    this.connections = (data.connections ?? []).map((item) =>
-      Connection.fromJSON(item)
+    const migrated = migrateDocument(data);
+    this.version = migrated.version ?? CURRENT_DOCUMENT_VERSION;
+    this.id = migrated.id ?? createId("puppet");
+    this.name = migrated.name ?? "Untitled Puppet";
+    this.parts = (migrated.parts ?? []).map((part) => Part.fromJSON(part));
+    this.connections = (migrated.connections ?? []).map((connection) =>
+      Connection.fromJSON(connection)
     );
-    this.mappings = (data.mappings ?? []).map((item) => Mapping.fromJSON(item));
-    this.settings = clone({ ...DEFAULT_SETTINGS, ...(data.settings ?? {}) });
+    this.mappings = (migrated.mappings ?? []).map((mapping) =>
+      Mapping.fromJSON(mapping)
+    );
+    this.settings = clone({ ...DEFAULT_SETTINGS, ...(migrated.settings ?? {}) });
     touchIdCounter(this.id);
   }
 
@@ -216,19 +245,39 @@ export class Puppet {
     return part;
   }
 
+  addConnection(connection) {
+    this.connections.push(connection);
+    return connection;
+  }
+
+  removeConnection(connectionId) {
+    this.connections = this.connections.filter((connection) => connection.id !== connectionId);
+    this.mappings = this.mappings.filter(
+      (mapping) =>
+        mapping.target.type !== "connection" || mapping.target.id !== connectionId
+    );
+  }
+
   removePart(partId) {
     this.parts = this.parts.filter((part) => part.id !== partId);
     this.connections = this.connections.filter(
       (connection) =>
         connection.a.partId !== partId && connection.b.partId !== partId
     );
-    this.mappings = this.mappings.filter(
-      (mapping) => mapping.target.type !== "part" || mapping.target.id !== partId
-    );
+    this.mappings = this.mappings.filter((mapping) => {
+      if (mapping.target.type === "part") {
+        return mapping.target.id !== partId;
+      }
+      return true;
+    });
   }
 
   getPartById(partId) {
     return this.parts.find((part) => part.id === partId) ?? null;
+  }
+
+  getConnectionById(connectionId) {
+    return this.connections.find((connection) => connection.id === connectionId) ?? null;
   }
 
   addMapping(mapping) {
@@ -236,9 +285,13 @@ export class Puppet {
     return mapping;
   }
 
+  removeMapping(mappingId) {
+    this.mappings = this.mappings.filter((mapping) => mapping.id !== mappingId);
+  }
+
   toJSON() {
     return {
-      version: this.version,
+      version: CURRENT_DOCUMENT_VERSION,
       id: this.id,
       name: this.name,
       parts: this.parts.map((part) => part.toJSON()),
@@ -251,4 +304,82 @@ export class Puppet {
   static fromJSON(data) {
     return new Puppet(data);
   }
+}
+
+function migrateDocument(doc = {}) {
+  // Minimal migration strategy:
+  // - Accept files without `version`
+  // - Backfill shape metadata and mapping defaults
+  // - Preserve unknown fields
+  const next = clone(doc ?? {});
+
+  if (!next.version) {
+    next.version = "v0";
+  }
+
+  if (!Array.isArray(next.parts)) {
+    next.parts = [];
+  }
+  if (!Array.isArray(next.connections)) {
+    next.connections = [];
+  }
+  if (!Array.isArray(next.mappings)) {
+    next.mappings = [];
+  }
+
+  next.parts = next.parts.map((part) => {
+    const shape = {
+      ...DEFAULT_PART_SHAPE,
+      ...(part.shape ?? {}),
+    };
+    if (shape.closed === undefined) {
+      shape.closed = shape.type === "polygon";
+    }
+    return {
+      ...part,
+      shape,
+      anchors: Array.isArray(part.anchors) ? part.anchors : [],
+    };
+  });
+
+  next.connections = next.connections.map((connection) => ({
+    ...connection,
+    config: getDefaultConnectionConfig(connection.kind ?? "joint", connection.config),
+  }));
+
+  next.mappings = next.mappings.map((mapping) => ({
+    ...mapping,
+    source: { ...DEFAULT_MAPPING_SOURCE, ...(mapping.source ?? {}) },
+    operator: { ...DEFAULT_MAPPING_OPERATOR, ...(mapping.operator ?? {}) },
+    target: { ...DEFAULT_MAPPING_TARGET, ...(mapping.target ?? {}) },
+    transform: { ...DEFAULT_MAPPING_TRANSFORM, ...(mapping.transform ?? {}) },
+    ui: { authoringFlow: "source-first", ...(mapping.ui ?? {}) },
+    enabled: defaults(mapping.enabled, true),
+  }));
+
+  next.settings = {
+    ...DEFAULT_SETTINGS,
+    ...(next.settings ?? {}),
+  };
+
+  next.version = CURRENT_DOCUMENT_VERSION;
+  return next;
+}
+
+function getDefaultConnectionConfig(kind, config = {}) {
+  if (kind === "spring") {
+    return {
+      stiffness: defaults(config.stiffness, 0.2),
+      damping: defaults(config.damping, 0.1),
+      restLength: defaults(config.restLength, 90),
+    };
+  }
+
+  return {
+    stiffness: defaults(config.stiffness, 0.95),
+    damping: defaults(config.damping, 0.05),
+    length: defaults(config.length, 0),
+    minAngle: defaults(config.minAngle, -Math.PI),
+    maxAngle: defaults(config.maxAngle, Math.PI),
+  };
 }

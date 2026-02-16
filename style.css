@@ -83,14 +83,10 @@ body {
   border-color: var(--brand);
 }
 
-.chip.wide {
-  width: 100%;
-}
-
 .workspace {
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(420px, 1fr) 320px;
+  grid-template-columns: minmax(420px, 1fr) 360px;
 }
 
 .stage-wrap {
@@ -148,6 +144,7 @@ body {
 }
 
 .card input[type="text"],
+.card input[type="number"],
 .card select,
 .card input[type="color"] {
   border: 1px solid var(--line);
@@ -177,6 +174,35 @@ body {
   border-radius: 7px;
   background: #f0f5f3;
   border: 1px solid #c8d9d3;
+  display: grid;
+  gap: 4px;
+}
+
+.mapping-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mapping-actions {
+  display: flex;
+  gap: 4px;
+}
+
+#mediapipe-template {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 35% 10%, rgba(36, 125, 107, 0.08), transparent 55%),
+    #f7f4ee;
+}
+
+.split-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .hint {
@@ -187,6 +213,41 @@ body {
 
 .hidden {
   display: none;
+}
+
+.modal {
+  border: none;
+  border-radius: 14px;
+  padding: 0;
+  max-width: 620px;
+  width: min(94vw, 620px);
+  background: transparent;
+}
+
+.modal::backdrop {
+  background: rgba(42, 43, 46, 0.48);
+}
+
+.dialog-content {
+  background: #fffaf2;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.dialog-content h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
 }
 
 @media (max-width: 980px) {

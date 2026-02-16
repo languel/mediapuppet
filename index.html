@@ -30,6 +30,7 @@
 
       <div class="cluster">
         <button id="new-puppet" class="chip">New</button>
+        <button id="load-example" class="chip">Load Example</button>
         <button id="save-puppet" class="chip">Save JSON</button>
         <button id="load-puppet" class="chip">Load JSON</button>
         <input id="load-input" type="file" accept="application/json" class="hidden" />
@@ -48,6 +49,9 @@
           <label><input id="toggle-physics" type="checkbox" /> Physics enabled</label>
           <label><input id="toggle-gravity" type="checkbox" /> Gravity enabled</label>
           <label><input id="toggle-mappings" type="checkbox" /> Mappings enabled</label>
+          <p class="hint">
+            Defaults: all runtime toggles are off in Editor mode. Perform mode turns on physics + mappings.
+          </p>
         </section>
 
         <section class="card">
@@ -61,11 +65,29 @@
             Fill
             <input id="part-fill" type="color" value="#f6d08a" />
           </label>
-          <p class="hint">Tip: Drag an image file onto the stage to texture the selected part.</p>
+          <label>
+            Stroke
+            <input id="part-stroke" type="color" value="#2a2b2e" />
+          </label>
+          <p class="hint">Tip: drag image files onto a selected closed part to use it as a texture mask.</p>
         </section>
 
         <section class="card">
-          <h2>Mapping Studio (v0)</h2>
+          <h2>Connections</h2>
+          <p class="hint">
+            Joint tool supports Algodoo-style overlap: click where two parts overlap to auto-joint.
+          </p>
+          <ul id="connection-list" class="mapping-list"></ul>
+        </section>
+
+        <section class="card">
+          <h2>MediaPipe Template</h2>
+          <canvas id="mediapipe-template" width="280" height="220" aria-label="MediaPipe template"></canvas>
+          <p class="hint">Click landmarks in template to pick source features while in Map mode.</p>
+        </section>
+
+        <section class="card">
+          <h2>Mapping Studio</h2>
           <label>
             Authoring Flow
             <select id="mapping-flow">
@@ -80,36 +102,149 @@
           </label>
 
           <label>
-            Feature
-            <select id="mapping-feature"></select>
-          </label>
-
-          <label>
             Operator
             <select id="mapping-operator"></select>
           </label>
 
           <label>
-            Target Part
-            <select id="mapping-target-part"></select>
+            Feature A
+            <select id="mapping-feature-a"></select>
+          </label>
+
+          <label>
+            Feature B
+            <select id="mapping-feature-b"></select>
+          </label>
+
+          <label>
+            Channel
+            <select id="mapping-channel">
+              <option value="x">x</option>
+              <option value="y">y</option>
+              <option value="magnitude">magnitude</option>
+            </select>
+          </label>
+
+          <label>
+            Target Type
+            <select id="mapping-target-type">
+              <option value="part">Part</option>
+              <option value="connection">Connection</option>
+              <option value="global">Global</option>
+            </select>
+          </label>
+
+          <label>
+            Target Item
+            <select id="mapping-target-item"></select>
           </label>
 
           <label>
             Target Property
-            <select id="mapping-target-prop">
-              <option value="transform.x">X Position</option>
-              <option value="transform.y">Y Position</option>
-              <option value="transform.rotation">Rotation</option>
-              <option value="physics.mass">Mass</option>
-            </select>
+            <select id="mapping-target-prop"></select>
           </label>
 
-          <button id="add-mapping" class="chip wide">Add Mapping</button>
+          <div class="split-inputs">
+            <label>
+              In Min
+              <input id="mapping-in-min" type="number" step="0.01" value="-1" />
+            </label>
+            <label>
+              In Max
+              <input id="mapping-in-max" type="number" step="0.01" value="1" />
+            </label>
+            <label>
+              Out Min
+              <input id="mapping-out-min" type="number" step="0.01" value="-1" />
+            </label>
+            <label>
+              Out Max
+              <input id="mapping-out-max" type="number" step="0.01" value="1" />
+            </label>
+          </div>
+
+          <div class="split-inputs">
+            <label>
+              Smooth
+              <input id="mapping-smooth" type="number" min="0" max="1" step="0.01" value="0.2" />
+            </label>
+            <label>
+              Deadzone
+              <input id="mapping-deadzone" type="number" min="0" step="0.01" value="0" />
+            </label>
+            <label>
+              Curve
+              <select id="mapping-curve">
+                <option value="linear">linear</option>
+                <option value="easeIn">easeIn</option>
+                <option value="easeOut">easeOut</option>
+              </select>
+            </label>
+            <label>
+              Invert
+              <input id="mapping-invert" type="checkbox" />
+            </label>
+          </div>
+
+          <p id="mapping-preview" class="hint">Preview: -</p>
+          <div class="cluster">
+            <button id="learn-source" class="chip">Learn Source</button>
+            <button id="open-mapping-modal" class="chip">Mapping Modal</button>
+            <button id="add-mapping" class="chip">Add Mapping</button>
+          </div>
           <ul id="mapping-list" class="mapping-list"></ul>
         </section>
       </aside>
     </main>
 
+    <dialog id="connection-dialog" class="modal">
+      <form method="dialog" class="dialog-content">
+        <h2 id="connection-dialog-title">Connection</h2>
+        <p id="connection-dialog-meta" class="hint"></p>
+        <input id="connection-dialog-id" type="hidden" />
+        <input id="connection-dialog-kind" type="hidden" />
+        <div class="split-inputs">
+          <label>
+            Stiffness
+            <input id="connection-dialog-stiffness" type="number" step="0.01" />
+          </label>
+          <label>
+            Damping
+            <input id="connection-dialog-damping" type="number" step="0.01" />
+          </label>
+          <label>
+            Rest/Length
+            <input id="connection-dialog-length" type="number" step="1" />
+          </label>
+          <label>
+            Min Angle
+            <input id="connection-dialog-min-angle" type="number" step="0.01" />
+          </label>
+          <label>
+            Max Angle
+            <input id="connection-dialog-max-angle" type="number" step="0.01" />
+          </label>
+        </div>
+        <menu class="dialog-actions">
+          <button value="cancel" class="chip">Cancel</button>
+          <button id="connection-dialog-save" value="default" class="chip is-active">Save</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <dialog id="mapping-dialog" class="modal">
+      <form method="dialog" class="dialog-content">
+        <h2 id="mapping-dialog-title">Mapping Modal</h2>
+        <p id="mapping-dialog-meta" class="hint">Configure mapping and apply.</p>
+        <input id="mapping-dialog-target-id" type="hidden" />
+        <menu class="dialog-actions">
+          <button value="cancel" class="chip">Cancel</button>
+          <button id="mapping-dialog-apply" value="default" class="chip is-active">Add Mapping</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
     <script type="module" src="./src/app.js"></script>
   </body>
 </html>

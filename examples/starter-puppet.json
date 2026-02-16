@@ -1,0 +1,122 @@
+{
+  "version": "v0.2",
+  "id": "puppet_100",
+  "name": "Starter Puppet",
+  "parts": [
+    {
+      "id": "part_torso",
+      "name": "Torso",
+      "shape": {
+        "type": "polygon",
+        "points": [
+          { "x": -48, "y": -70 },
+          { "x": 52, "y": -62 },
+          { "x": 46, "y": 72 },
+          { "x": -56, "y": 68 }
+        ],
+        "closed": true,
+        "source": "example"
+      },
+      "transform": { "x": -20, "y": 0, "rotation": 0, "scaleX": 1, "scaleY": 1 },
+      "visual": {
+        "stroke": "#2a2b2e",
+        "fill": "#f6d08a",
+        "imageSrc": null,
+        "imageFit": "cover",
+        "opacity": 1,
+        "zIndex": 0
+      },
+      "physics": {
+        "mass": 1,
+        "friction": 0.08,
+        "restitution": 0.2,
+        "isStatic": false
+      },
+      "anchors": [{ "id": "anchor_torso_shoulder", "x": 45, "y": -22 }]
+    },
+    {
+      "id": "part_arm",
+      "name": "Arm",
+      "shape": {
+        "type": "polygon",
+        "points": [
+          { "x": -16, "y": -52 },
+          { "x": 16, "y": -52 },
+          { "x": 22, "y": 54 },
+          { "x": -18, "y": 54 }
+        ],
+        "closed": true,
+        "source": "example"
+      },
+      "transform": { "x": 90, "y": -12, "rotation": 0.15, "scaleX": 1, "scaleY": 1 },
+      "visual": {
+        "stroke": "#2a2b2e",
+        "fill": "#f6d08a",
+        "imageSrc": null,
+        "imageFit": "cover",
+        "opacity": 1,
+        "zIndex": 0
+      },
+      "physics": {
+        "mass": 1,
+        "friction": 0.08,
+        "restitution": 0.2,
+        "isStatic": false
+      },
+      "anchors": [{ "id": "anchor_arm_shoulder", "x": -14, "y": -35 }]
+    }
+  ],
+  "connections": [
+    {
+      "id": "connection_shoulder_joint",
+      "kind": "joint",
+      "a": { "partId": "part_torso", "anchorId": "anchor_torso_shoulder" },
+      "b": { "partId": "part_arm", "anchorId": "anchor_arm_shoulder" },
+      "config": {
+        "stiffness": 0.9,
+        "damping": 0.06,
+        "length": 0,
+        "minAngle": -1.4,
+        "maxAngle": 1.2
+      }
+    }
+  ],
+  "mappings": [
+    {
+      "id": "mapping_arm_rotation",
+      "source": {
+        "device": "mediapipe",
+        "stream": "pose",
+        "featureIds": ["pose.rightWrist", "pose.rightElbow"],
+        "channel": "x"
+      },
+      "operator": { "kind": "angle", "options": {} },
+      "target": {
+        "type": "part",
+        "id": "part_arm",
+        "prop": "transform.rotation"
+      },
+      "transform": {
+        "inMin": -1,
+        "inMax": 1,
+        "outMin": -1.2,
+        "outMax": 1.2,
+        "smooth": 0.12,
+        "deadzone": 0.03,
+        "invert": false,
+        "curve": "linear"
+      },
+      "ui": { "authoringFlow": "source-first" },
+      "enabled": true
+    }
+  ],
+  "settings": {
+    "mode": "editor",
+    "physicsEnabled": false,
+    "gravityEnabled": false,
+    "mappingsEnabled": false,
+    "gravity": { "x": 0, "y": 1 },
+    "snap": false,
+    "mediapipeVisualsEnabled": true
+  }
+}

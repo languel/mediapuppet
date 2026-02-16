@@ -1,149 +1,123 @@
 # Mediapuppet
 
-A puppet editor and performance web app.
+A drawing-first puppet editor and performance web app.
 
-Mediapuppet is drawing-first: you sketch puppet parts directly on an infinite stage, connect them with joints/springs, and perform them live with camera/body tracking, MIDI/OSC, or mouse/keyboard input.
+Mediapuppet is built around one stage shared by three modes:
 
-## Direction
+- `editor`: draw parts, anchors, joints, springs
+- `map`: create and inspect control mappings from MediaPipe-like streams
+- `perform`: run mappings and physics in real-time
 
-- Editor UX should feel like a simpler, focused Excalidraw for puppet authoring.
-- Rigging should feel immediate, like Algodoo: draw where parts overlap to attach them.
-- The same canvas is used for `editor`, `map`, and `perform` modes.
-- Physics, gravity, and mappings are off by default until `perform` or explicit `map` mode.
-- Mapping should be MediaPipe-first with a visual template for pose, hands, and face.
-- Mapping authoring should support both directions: source-first and target-first.
+## Core Direction
 
-## Technologies
+- Editor interaction is intentionally Excalidraw-like but scoped to puppetry.
+- Rigging supports Algodoo-style overlap joints: click overlap area with `J`.
+- Physics, gravity, and mappings default to off in Editor mode.
+- Mapping supports source-first and target-first flows.
 
-- `p5js` for drawing and stage interaction
-- `matterjs` for physics constraints and simulation
-- `mediapipe` for motion/control inputs
+## Tech Stack
+
+- `Canvas 2D` for stage rendering and interaction
+- `Matter.js` for physics simulation and constraints
+- `MediaPipe-style` feature streams (simulated adapter scaffold in v0)
 
 ## Quick Start
 
-This repo now includes a minimal runnable scaffold.
+1. Serve this folder with any static server:
+   - `python3 -m http.server 8080`
+2. Open `http://localhost:8080`.
+3. Use top toolbar mode and tool buttons, or shortcuts.
 
-1. Serve the folder with any static server (for example: `python3 -m http.server 8080`).
-2. Open `http://localhost:8080` in a browser.
-3. Use `P` to draw parts, `V` to select/move, and mode buttons to switch `editor`/`map`/`perform`.
-
-Current implemented baseline:
-
-- Infinite stage with pan (`Space` + drag or middle-mouse drag) and wheel zoom
-- Draw/select/move parts
-- Part naming and fill editing
-- Drag/drop image onto selected part
-- Mapping schema panel (MediaPipe stream/feature/operator to target binding records)
-- JSON save/load
-
-## Interaction Model (v0)
-
-Primary interaction is tool-based drawing with shortcuts:
+## Tool Shortcuts
 
 - `V`: select/move
-- `P`: draw part (polygon/freeform)
-- `A`: add/move anchor
-- `J`: draw joint
-- `S`: draw spring
-- `M`: mapping tool (open map modal / input learn)
-- `Space`: pan canvas
+- `P`: draw part (freehand stroke)
+- `A`: add/move anchors
+- `J`: create joint
+- `S`: create spring
+- `M`: mapping tool
+- `Space`: pan stage while dragging
 
-Authoring flow:
+## Drawing Model
 
-1. Draw a shape to create a `Part` (example: quadrangle named `torso`).
-2. Name it immediately; optional style/image assignment.
-3. Drop an image onto the part to texture/collage it.
-4. Draw joints/springs between parts (especially in overlap regions).
-5. Open mapping modal to connect inputs to part/connection properties.
-6. In map mode, select a MediaPipe feature/operator and bind it to puppet targets.
+Part creation is stroke-based with simplification:
 
-## Mode Model
+- open stroke -> `polyline` part
+- closed stroke -> `polygon` part (filled and image-mask capable)
 
-- `editor`: drawing and structural editing only
-- `map`: mapping UI active, input-learn enabled
-- `perform`: mappings + physics simulation live
+You can drop an image file onto a selected closed part to texture it.
 
-Default toggles:
+## Rigging Model
 
-```js
-{
-  mode: "editor",
-  physicsEnabled: false,
-  gravityEnabled: false,
-  mappingsEnabled: false
-}
-```
+`Connection` supports:
 
-## Mapping Studio (v0)
+- `joint` constraints (with min/max angle and stiffness/damping)
+- `spring` constraints (rest length + stiffness/damping)
 
-The map mode uses a visual template and feature lists as the main entry point.
+Anchors are local points on parts and are used by connections.
 
-- Visual template panel: pose skeleton, left hand, right hand, face landmarks
-- Feature picker: stream-aware lists (`pose`, `leftHand`, `rightHand`, `face`)
-- Operator picker: choose how raw landmarks become control signals
-- Target picker: choose `Part`, `Connection`, or global puppet property
-- Live preview: show current operator output before binding
+## Mapping Studio
 
-Supported mapping operators (initial set):
+Mapping pipeline:
+
+`source (feature stream) -> operator -> transform -> target`
+
+### Supported operators
 
 - `relativeMotion`
 - `normalizedMotion`
 - `speed`
-- `angle`
-- `distance`
+- `angle` (two-feature)
+- `distance` (two-feature)
 
-Two equal workflows:
+### Mapping capabilities
 
-1. Source-first: choose MediaPipe feature(s) and operator, then pick puppet target.
-2. Target-first: click part/spring/joint property first, then choose MediaPipe source from relevant list.
+- Source-first and target-first authoring
+- Modal and panel workflows
+- Live signal preview
+- Learn-source helper (movement-based feature discovery)
+- Relevant feature filtering by target property
 
-## Schema (v0)
+## MediaPipe Template
+
+Map mode includes a visual template with:
+
+- pose skeleton
+- left hand
+- right hand
+- face landmarks
+
+Template landmarks are clickable for source selection.
+
+## Data Schema (v0.2)
 
 ```js
-class Part {
-  id;                 // "part_12"
-  name;               // "torso"
-  shape;              // { type: "polygon", points: [{x, y}, ...] }
-  transform;          // { x, y, rotation, scaleX, scaleY }
-  visual;             // { stroke, fill, imageSrc, imageFit, opacity, zIndex }
-  physics;            // { mass, friction, restitution, isStatic }
-  anchors;            // [{ id, x, y }] local points
+Part: {
+  id, name,
+  shape: { type: "polygon" | "polyline", points, closed, source },
+  transform, visual, physics, anchors
 }
 
-class Connection {
-  id;
-  kind;               // "joint" | "spring"
-  a;                  // { partId, anchorId }
-  b;                  // { partId, anchorId }
-  config;             // joint/spring configuration values
+Connection: {
+  id, kind: "joint" | "spring", a, b, config
 }
 
-class Mapping {
-  id;
-  source;             // { device, stream, featureIds, channel }
-                      // e.g. { device: "mediapipe", stream: "pose", featureIds: ["pose.leftWrist"], channel: "x" }
-  operator;           // { kind, options }
-                      // kinds: "relativeMotion" | "normalizedMotion" | "speed" | "angle" | "distance"
-  target;             // { type: "part|connection|global", id, prop }
-  transform;          // { inMin, inMax, outMin, outMax, smooth, deadzone, invert, curve }
-  ui;                 // { authoringFlow: "source-first|target-first" }
-  enabled;
+Mapping: {
+  id, source, operator, target, transform, ui, enabled
 }
 
-class Puppet {
-  id;
-  name;
-  parts;              // Part[]
-  connections;        // Connection[]
-  mappings;           // Mapping[]
-  settings;           // mode + runtime toggles and global options
+Puppet: {
+  version, id, name, parts, connections, mappings, settings
 }
 ```
 
-## Inspiration
+The loader includes a minimal migration strategy for older JSON by backfilling missing fields.
 
-- Animata: https://www.web3.lu/animata/
-- Manual Input sessions (Golan Levin)
-- Lotte Reiniger silhouette animation
+## Starter Example
 
-The goal is expressive real-time puppet performance with minimal authoring friction.
+- Use **Load Example** in the app, or inspect `examples/starter-puppet.json`.
+- Includes torso + arm + shoulder joint + angle mapping example.
+
+## Architecture Notes
+
+See `docs/architecture-notes.md` for implementation boundaries and pedagogical framing.

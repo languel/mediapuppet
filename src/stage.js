@@ -106,6 +106,9 @@ function drawGridLayer(ctx, viewport, topLeft, bottomRight, spacing, stroke, wid
 }
 
 export function polygonBounds(points) {
+  if (!points?.length) {
+    return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+  }
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
   return {
@@ -148,12 +151,27 @@ export function getPartWorldPoints(part) {
   return part.shape.points.map((point) => localToWorld(part, point));
 }
 
-export function hitTestPart(part, worldPoint) {
-  if (part.shape.type !== "polygon" || !Array.isArray(part.shape.points)) {
+export function getPartWorldBounds(part) {
+  return polygonBounds(getPartWorldPoints(part));
+}
+
+export function hitTestPart(part, worldPoint, options = {}) {
+  if (!Array.isArray(part.shape.points) || part.shape.points.length < 2) {
     return false;
   }
-  const localPoint = worldToLocal(part, worldPoint);
-  return pointInPolygon(localPoint, part.shape.points);
+
+  if (part.shape.type === "polygon") {
+    const localPoint = worldToLocal(part, worldPoint);
+    return pointInPolygon(localPoint, part.shape.points);
+  }
+
+  if (part.shape.type === "polyline") {
+    const localPoint = worldToLocal(part, worldPoint);
+    const tolerance = options.polylineTolerance ?? 8;
+    return pointNearPolyline(localPoint, part.shape.points, tolerance);
+  }
+
+  return false;
 }
 
 export function pointInPolygon(point, polygonPoints) {
@@ -170,6 +188,70 @@ export function pointInPolygon(point, polygonPoints) {
     if (intersect) inside = !inside;
   }
   return inside;
+}
+
+export function pointNearPolyline(point, polylinePoints, tolerance) {
+  if (polylinePoints.length < 2) return false;
+  const toleranceSquared = tolerance * tolerance;
+
+  for (let i = 0; i < polylinePoints.length - 1; i += 1) {
+    const distanceSquared = pointToSegmentDistanceSquared(
+      point,
+      polylinePoints[i],
+      polylinePoints[i + 1]
+    );
+    if (distanceSquared <= toleranceSquared) return true;
+  }
+  return false;
+}
+
+export function distancePointToPolyline(point, polylinePoints) {
+  if (polylinePoints.length < 2) return Number.POSITIVE_INFINITY;
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < polylinePoints.length - 1; i += 1) {
+    best = Math.min(
+      best,
+      Math.sqrt(
+        pointToSegmentDistanceSquared(point, polylinePoints[i], polylinePoints[i + 1])
+      )
+    );
+  }
+  return best;
+}
+
+export function nearestAnchor(part, worldPoint) {
+  let best = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const anchor of part.anchors ?? []) {
+    const anchorWorld = localToWorld(part, anchor);
+    const distance = Math.hypot(anchorWorld.x - worldPoint.x, anchorWorld.y - worldPoint.y);
+    if (distance < bestDistance) {
+      best = anchor;
+      bestDistance = distance;
+    }
+  }
+  return { anchor: best, distance: bestDistance };
+}
+
+function pointToSegmentDistanceSquared(point, start, end) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  if (dx === 0 && dy === 0) {
+    const px = point.x - start.x;
+    const py = point.y - start.y;
+    return px * px + py * py;
+  }
+
+  const t = clamp(
+    ((point.x - start.x) * dx + (point.y - start.y) * dy) / (dx * dx + dy * dy),
+    0,
+    1
+  );
+  const projX = start.x + t * dx;
+  const projY = start.y + t * dy;
+  const deltaX = point.x - projX;
+  const deltaY = point.y - projY;
+  return deltaX * deltaX + deltaY * deltaY;
 }
 
 function clamp(value, min, max) {

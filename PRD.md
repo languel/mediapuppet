@@ -16,20 +16,20 @@ Define and track a minimal, drawing-first web app for creating and performing pu
 - Drawing is the primary metaphor.
 - Tool switching is fast (keyboard + palette).
 - Editor and perform happen on the same stage with mode toggles.
-- Defaults should be safe and predictable: no gravity/physics/mapping until enabled.
+- Defaults are safe and predictable: no gravity/physics/mapping until enabled.
 
 ## Scope (v0)
 
 In scope:
 
 - Infinite canvas stage with pan/zoom
-- `Part` drawing and editing (polygon/freeform)
+- `Part` drawing/editing via freehand strokes with dynamic simplification
 - Anchors, joints, and springs
 - Part image drop/assignment
 - Modes: `editor`, `map`, `perform`
-- Mapping studio in `map` mode (MediaPipe template + mapping modal)
+- Mapping studio in `map` mode (MediaPipe template + modal/panel controls)
 - Bidirectional mapping authoring (source-first and target-first)
-- Runtime input adapters: keyboard/mouse baseline, MediaPipe and MIDI/OSC hooks
+- Runtime input adapters: keyboard/mouse baseline, MediaPipe + MIDI/OSC scaffolds
 - JSON save/load for puppet documents
 
 Out of scope (v0):
@@ -47,6 +47,7 @@ Out of scope (v0):
 - [x] `Puppet`
 - [x] Stable ID generation and serialization format
 - [x] Mapping operator schema with support for one-feature and two-feature signals
+- [x] Minimal migration strategy for older saved files
 
 Reference:
 
@@ -61,7 +62,7 @@ Mapping: {
   id, source, operator, target, transform, ui, enabled
 }
 Puppet: {
-  id, name, parts, connections, mappings, settings
+  version, id, name, parts, connections, mappings, settings
 }
 ```
 
@@ -85,36 +86,39 @@ Default runtime settings:
 
 ## Mapping System Requirements (v0)
 
-- [ ] Visual MediaPipe template rendered in map mode
-- [ ] Pose skeleton feature selection
-- [ ] Left/right hand feature selection
-- [ ] Face feature selection
-- [ ] Source-first mapping flow (MediaPipe -> puppet target)
-- [ ] Target-first mapping flow (puppet target -> MediaPipe)
-- [ ] Operator set: `relativeMotion`, `normalizedMotion`, `speed`, `angle`, `distance`
-- [ ] Two-feature operator support (`angle`, `distance`)
-- [ ] Live signal preview before confirming mapping
-- [ ] Relevant feature list filtering by chosen target/property
+- [x] Visual MediaPipe template rendered in map mode
+- [x] Pose skeleton feature selection
+- [x] Left/right hand feature selection
+- [x] Face feature selection
+- [x] Source-first mapping flow (MediaPipe -> puppet target)
+- [x] Target-first mapping flow (puppet target -> MediaPipe)
+- [x] Operator set: `relativeMotion`, `normalizedMotion`, `speed`, `angle`, `distance`
+- [x] Two-feature operator support (`angle`, `distance`)
+- [x] Live signal preview before confirming mapping
+- [x] Relevant feature list filtering by chosen target/property
 
 ## Tooling and UX Checklist
 
 - [x] Tool palette with visible active tool
 - [x] Shortcut map (`V`, `P`, `A`, `J`, `S`, `M`, `Space`)
 - [x] Draw-part flow with immediate naming
+- [x] Freehand/polyline stroke capture for part creation
+- [x] Dynamic curve simplification while drawing
+- [x] Closed-loop detection to create filled/maskable polygon parts
 - [x] Drag/drop image onto selected part
-- [ ] Joint creation in overlap region (Algodoo-style behavior)
-- [ ] Spring creation between anchors/parts
-- [ ] Modal system for mapping and connection config
+- [x] Joint creation in overlap region (Algodoo-style behavior)
+- [x] Spring creation between anchors/parts
+- [x] Modal system for mapping and connection config
 - [x] Settings/config panel for global toggles and defaults
 
 ## Physics and Mapping Checklist
 
-- [ ] Matter body creation for each `Part`
-- [ ] Constraint creation for `joint` and `spring`
-- [ ] Sync loop: model <-> physics engine
-- [ ] Mapping evaluation engine (source -> transform -> target)
-- [ ] Operator extraction layer (raw landmarks -> derived signals)
-- [ ] Smoothing/deadzone/invert options
+- [x] Matter body creation for each `Part`
+- [x] Constraint creation for `joint` and `spring`
+- [x] Sync loop: model <-> physics engine
+- [x] Mapping evaluation engine (source -> transform -> target)
+- [x] Operator extraction layer (raw landmarks -> derived signals)
+- [x] Smoothing/deadzone/invert options
 - [x] Toggle behavior validated across mode switches
 
 ## Input Adapter Checklist
@@ -122,23 +126,23 @@ Default runtime settings:
 - [x] Mouse/keyboard adapter
 - [x] MediaPipe adapter scaffold
 - [x] MediaPipe feature registry (pose/hands/face landmarks with stable IDs)
-- [ ] MIDI adapter scaffold
-- [ ] OSC adapter scaffold
-- [ ] Input "learn" capture in mapping modal
+- [x] MIDI adapter scaffold
+- [x] OSC adapter scaffold
+- [x] Input "learn" capture flow for mapping authoring
 
 ## Persistence Checklist
 
 - [x] Export puppet JSON
 - [x] Import puppet JSON
 - [x] Versioned document schema field
-- [ ] Minimal migration strategy for future schema changes
+- [x] Minimal migration strategy for future schema changes
 
 ## Pedagogy Checklist
 
-- [ ] Docs: explain schema and mode model clearly
-- [ ] One tiny starter puppet example (torso + limb + joint)
-- [ ] One mapping example (single input to rotation)
-- [ ] Notes on architecture boundaries for teaching
+- [x] Docs explain schema and mode model clearly (`README.md`)
+- [x] One tiny starter puppet example (torso + limb + joint)
+- [x] One mapping example (single input to rotation)
+- [x] Notes on architecture boundaries for teaching (`docs/architecture-notes.md`)
 
 ## Milestones
 
@@ -148,40 +152,42 @@ Default runtime settings:
 - [x] `Part` draw/select/move
 
 ### M2: Rigging basics
-- [ ] Anchors
-- [ ] Joints
-- [ ] Springs
-- [ ] Overlap-aware joint creation
+- [x] Anchors
+- [x] Joints
+- [x] Springs
+- [x] Overlap-aware joint creation
 
 ### M3: Runtime and mapping
 - [x] Mode switching
-- [ ] Mapping studio (template + feature selectors + modal)
-- [ ] Mapping engine (operators + transform + target binding)
-- [ ] Source-first and target-first map flows
-- [ ] Perform loop (simulation + mappings)
+- [x] Mapping studio (template + feature selectors + modal)
+- [x] Mapping engine (operators + transform + target binding)
+- [x] Source-first and target-first map flows
+- [x] Perform loop (simulation + mappings)
 
 ### M4: I/O and polish
-- [ ] Save/load
-- [ ] Settings panel
-- [ ] Example puppet + docs pass
+- [x] Save/load
+- [x] Settings panel
+- [x] Example puppet + docs pass
 
 ## Acceptance Criteria (v0)
 
-- [ ] User can sketch a torso part and name it.
-- [ ] User can drop an image onto a part.
-- [ ] User can connect overlapping parts with a joint in one gesture.
-- [ ] User can map a selected MediaPipe feature to a part/connection target.
-- [ ] User can start from a selected part/connection target and assign a MediaPipe feature.
-- [ ] User can use at least one derived operator (`speed`, `angle`, or `distance`) in a mapping.
-- [ ] User can switch to perform mode and see mapped/physical motion.
-- [ ] User can save and reload the puppet without data loss in v0 fields.
+- [x] User can sketch a torso part and name it.
+- [x] User can draw an open stroke that becomes a selectable polyline part.
+- [x] User can draw a closed stroke that becomes a filled/maskable polygon part.
+- [x] User can drop an image onto a part.
+- [x] User can connect overlapping parts with a joint in one gesture.
+- [x] User can map a selected MediaPipe feature to a part/connection target.
+- [x] User can start from a selected part/connection target and assign a MediaPipe feature.
+- [x] User can use at least one derived operator (`speed`, `angle`, or `distance`) in a mapping.
+- [x] User can switch to perform mode and see mapped/physical motion.
+- [x] User can save and reload the puppet without data loss in v0 fields.
 
 ## Progress Log
-
-Use this section as implementation history.
 
 | Date | Item | Status | Notes |
 |------|------|--------|-------|
 | 2026-02-16 | PRD initialized | done | Baseline scope and checklists created |
 | 2026-02-16 | Mapping requirements expanded | done | Added MediaPipe template, operators, and bidirectional mapping flows |
 | 2026-02-16 | M1 scaffold implemented | done | Added runnable web app skeleton with flat modules, stage pan/zoom, part draw/select/move, save/load, and mapping schema UI |
+| 2026-02-16 | Stroke-based part drawing implemented | done | Replaced rectangle draft with simplified freehand/polyline capture; closed loops become polygon mask containers |
+| 2026-02-16 | Full v0 implementation completed | done | Added rigging tools, modal workflows, mapping engine, input learning, physics integration, adapter scaffolds, migration, and starter example docs/assets |
