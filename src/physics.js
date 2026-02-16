@@ -241,9 +241,14 @@ export class PhysicsEngine {
       Matter.Body.setAngle(body, part.transform.rotation);
     }
 
-    const desiredMass = Math.max(0.0001, part.physics.mass ?? 1);
     if (!body.isStatic) {
-      Matter.Body.setMass(body, desiredMass);
+      const density = Number(part.physics.density);
+      if (Number.isFinite(density) && density > 0) {
+        Matter.Body.setDensity(body, density);
+      } else {
+        const desiredMass = Math.max(0.0001, part.physics.mass ?? 1);
+        Matter.Body.setMass(body, desiredMass);
+      }
     }
 
     body.plugin.partId = part.id;
@@ -328,7 +333,12 @@ export class PhysicsEngine {
       body.frictionAir = clamp(part.physics.airDrag ?? globalAirDrag, 0, 1);
       body.collisionFilter.group = allowPartOverlap ? this.nonCollidingGroup : 0;
       if (!body.isStatic) {
-        this.Matter.Body.setMass(body, Math.max(0.0001, part.physics.mass ?? 1));
+        const density = Number(part.physics.density);
+        if (Number.isFinite(density) && density > 0) {
+          this.Matter.Body.setDensity(body, density);
+        } else {
+          this.Matter.Body.setMass(body, Math.max(0.0001, part.physics.mass ?? 1));
+        }
       }
     }
   }

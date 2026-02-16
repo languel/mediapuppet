@@ -84,9 +84,11 @@ const DEFAULT_PART_VISUAL = {
 };
 
 const DEFAULT_PART_PHYSICS = {
+  density: null,
   mass: 1,
   friction: 0.08,
   restitution: 0.2,
+  airDrag: null,
   isStatic: false,
 };
 

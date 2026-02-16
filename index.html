@@ -103,7 +103,65 @@
             Stroke
             <input id="part-stroke" type="color" value="#2a2b2e" />
           </label>
+          <div class="split-inputs">
+            <label>
+              Density
+              <input id="part-density" type="number" min="0" step="0.0001" placeholder="auto" />
+            </label>
+            <label>
+              Mass
+              <input id="part-mass" type="number" min="0.0001" step="0.01" value="1" />
+            </label>
+            <label>
+              Friction
+              <input id="part-friction" type="number" min="0" step="0.01" value="0.08" />
+            </label>
+            <label>
+              Restitution
+              <input id="part-restitution" type="number" min="0" step="0.01" value="0.2" />
+            </label>
+            <label>
+              Part Air Drag
+              <input id="part-air-drag" type="number" min="0" max="1" step="0.01" placeholder="use runtime" />
+            </label>
+            <label>
+              Static
+              <input id="part-is-static" type="checkbox" />
+            </label>
+          </div>
           <p class="hint">Tip: drag image files onto a selected closed part to use it as a texture mask.</p>
+        </section>
+
+        <section class="card">
+          <h2>Selected Connection</h2>
+          <p id="selected-connection-meta">None selected</p>
+          <div class="split-inputs">
+            <label>
+              Kind
+              <input id="connection-kind-readonly" type="text" disabled value="-" />
+            </label>
+            <label>
+              Stiffness
+              <input id="connection-stiffness" type="number" min="0" step="0.01" />
+            </label>
+            <label>
+              Damping
+              <input id="connection-damping" type="number" min="0" step="0.01" />
+            </label>
+            <label>
+              Rest/Length
+              <input id="connection-length" type="number" step="0.1" />
+            </label>
+            <label>
+              Min Angle
+              <input id="connection-min-angle" type="number" step="0.01" />
+            </label>
+            <label>
+              Max Angle
+              <input id="connection-max-angle" type="number" step="0.01" />
+            </label>
+          </div>
+          <p class="hint">For springs, Rest/Length edits rest length. For joints, it edits constraint length + angle limits.</p>
         </section>
 
         <section class="card">

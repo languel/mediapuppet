@@ -97,6 +97,8 @@ const ui = new UIController(
     onPartNameChange: renameSelectedPart,
     onPartFillChange: recolorSelectedPart,
     onPartStrokeChange: restyleSelectedPartStroke,
+    onPartPhysicsChange: setSelectedPartPhysics,
+    onConnectionPropertyChange: setSelectedConnectionProperty,
     onMappingTargetTypeChanged: refreshMappingTargetItems,
     onMappingTargetPropChanged: refreshMappingFeatureOptions,
     onMappingStreamChanged: refreshMappingFeatureOptions,
@@ -1048,17 +1050,21 @@ function setTool(tool, options = {}) {
 }
 
 function setRuntimeToggle(key, value) {
-  if (state.mode === "editor") {
-    ui.setStatus("Runtime toggles are available in Map/Perform modes.");
-    ui.setRuntime(state.puppet.settings, state.mode);
-    return;
-  }
-
   let normalizedValue = value;
   if (key === "airDrag" || key === "angularDrag") {
-    normalizedValue = clamp(Number(value), 0, 1);
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+      ui.setRuntime(state.puppet.settings, state.mode);
+      return;
+    }
+    normalizedValue = clamp(parsed, 0, 1);
   } else if (key === "maxLinearSpeed" || key === "maxAngularSpeed") {
-    normalizedValue = Math.max(0, Number(value));
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+      ui.setRuntime(state.puppet.settings, state.mode);
+      return;
+    }
+    normalizedValue = Math.max(0, parsed);
   } else if (
     key === "physicsEnabled" ||
     key === "gravityEnabled" ||
@@ -1441,6 +1447,7 @@ function pruneSelection() {
 function syncSelectionUI() {
   const selectedPart = state.selectedPartId ? state.puppet.getPartById(state.selectedPartId) : null;
   ui.setSelectedPart(selectedPart);
+  ui.setSelectedConnection(state.puppet.getConnectionById(state.selectedConnectionId));
 
   if (state.selectedConnectionId) {
     const connection = state.puppet.getConnectionById(state.selectedConnectionId);
@@ -1497,6 +1504,84 @@ function restyleSelectedPartStroke(stroke) {
   if (part.visual.stroke === stroke) return;
   recordHistoryCheckpoint();
   part.visual.stroke = stroke;
+  updateHistoryButtons();
+}
+
+function setSelectedPartPhysics(key, rawValue) {
+  const part = state.puppet.getPartById(state.selectedPartId);
+  if (!part) return;
+
+  let nextValue = null;
+  if (key === "isStatic") {
+    nextValue = Boolean(rawValue);
+  } else if (key === "density") {
+    if (rawValue === "" || rawValue === null || rawValue === undefined) {
+      nextValue = null;
+    } else {
+      const parsed = Number(rawValue);
+      if (!Number.isFinite(parsed) || parsed <= 0) return;
+      nextValue = parsed;
+    }
+  } else if (key === "mass") {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    nextValue = parsed;
+  } else if (key === "friction" || key === "restitution") {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+    nextValue = parsed;
+  } else if (key === "airDrag") {
+    if (rawValue === "" || rawValue === null || rawValue === undefined) {
+      nextValue = null;
+    } else {
+      const parsed = Number(rawValue);
+      if (!Number.isFinite(parsed) || parsed < 0) return;
+      nextValue = clamp(parsed, 0, 1);
+    }
+  } else {
+    return;
+  }
+
+  if (part.physics[key] === nextValue) return;
+  recordHistoryCheckpoint();
+  part.physics[key] = nextValue;
+  if (key === "isStatic" && nextValue) {
+    clearUnmappedPinsForPart(part);
+  }
+  physicsEngine.invalidate();
+  updateHistoryButtons();
+  syncSelectionUI();
+}
+
+function setSelectedConnectionProperty(key, rawValue) {
+  const connection = state.puppet.getConnectionById(state.selectedConnectionId);
+  if (!connection) return;
+
+  const parsed = Number(rawValue);
+  if (!Number.isFinite(parsed)) return;
+
+  let apply = null;
+  if (key === "stiffness" || key === "damping") {
+    const next = Math.max(0, parsed);
+    if (connection.config[key] !== next) apply = () => { connection.config[key] = next; };
+  } else if (key === "length") {
+    const next = Math.max(0, parsed);
+    if (connection.kind === "spring") {
+      if (connection.config.restLength !== next) apply = () => { connection.config.restLength = next; };
+    } else if (connection.config.length !== next) {
+      apply = () => { connection.config.length = next; };
+    }
+  } else if (key === "minAngle" && connection.kind !== "spring") {
+    if (connection.config.minAngle !== parsed) apply = () => { connection.config.minAngle = parsed; };
+  } else if (key === "maxAngle" && connection.kind !== "spring") {
+    if (connection.config.maxAngle !== parsed) apply = () => { connection.config.maxAngle = parsed; };
+  }
+
+  if (!apply) return;
+  recordHistoryCheckpoint();
+  apply();
+  physicsEngine.invalidate();
+  refreshPanelData();
   updateHistoryButtons();
 }
 

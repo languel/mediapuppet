@@ -88,7 +88,22 @@ Anchors used by part-to-part joints/springs are not implicitly background-pinned
 - Switching from `perform` back to `editor` also resets to the pre-perform pose.
 - In `perform` mode, selection is non-destructive (no direct dragging edits).
 - Runtime controls include overlap/collision toggle (`Allow part overlap`), viscosity (`air drag`), angular damping, and linear/angular speed limits.
+- Runtime numeric controls are editable directly in all modes (not locked behind mode toggles).
 - Default runtime stabilization in v0.2: overlap enabled, `airDrag=0.06`, `angularDrag=0.12`, `maxLinearSpeed=950`, `maxAngularSpeed=3.4`.
+
+## Property Editing
+
+- Selected part panel supports per-part physics overrides:
+  - `density` (optional; takes priority over mass when set)
+  - `mass`
+  - `friction`
+  - `restitution`
+  - `part air drag` (optional override)
+  - `static`
+- Selected connection panel supports direct edits for:
+  - `stiffness`, `damping`
+  - `rest/length` (`restLength` for springs, `length` for joints)
+  - `minAngle`, `maxAngle` (joints)
 
 ## Mapping Studio
 

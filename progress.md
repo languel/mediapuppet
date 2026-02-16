@@ -97,3 +97,23 @@ we need undo/redo anand shortcuts for editor/perform/map
 - Tune default pin/joint damping constants further on larger user-authored puppets.
 - Decide whether lasso should use modifier in select tool or be a dedicated tool in palette.
 - Consider per-anchor inspector controls (pin toggle + explicit pin target editing) in side panel.
+
+## Follow-up Pass (Property Editors + Runtime Editability)
+- Added in-panel part physics controls under Selected Part:
+  - density, mass, friction, restitution, part air drag override, static toggle
+- Added in-panel selected connection controls:
+  - stiffness, damping, rest/length, minAngle, maxAngle (angles disabled for springs)
+- Runtime controls are now editable from panel in all modes:
+  - removed editor lock from runtime handlers
+  - removed disabled state for runtime numeric/toggle inputs
+  - kept pause/relax/reset disabled when physics is off
+- Added robust numeric parsing guards so partial/invalid input does not corrupt settings.
+- Added density support to physics body sync:
+  - if density is set and > 0, use `Matter.Body.setDensity`
+  - otherwise fallback to mass-based behavior
+- Validation (Playwright targeted run):
+  - editor-mode runtime values (`airDrag`, `angularDrag`, speed limits) update successfully
+  - selected part physics edits persist into model
+  - selected connection quick edits persist into model
+  - perform-mode runtime edits still update successfully
+  - console/page errors: none

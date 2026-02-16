@@ -118,11 +118,14 @@ Default runtime settings:
 - [x] Reset simulation control (restore pre-perform pose)
 - [x] Pause simulation control (freeze/resume in map/perform)
 - [x] Relax/recalculate control (recompute constraint lengths from current pose + iterative solver settle)
+- [x] Runtime numeric controls editable directly from panel
 - [x] Select-mode anchor and joint picking (not hidden behind part hit priority)
 - [x] Multi-select via shift-click
 - [x] Box select drag in select mode
 - [x] Lasso select drag in select mode (`Alt+drag`)
 - [x] Transform frame with rotate + scale handles
+- [x] Selected Part physics editor (density/mass/friction/restitution/airDrag/static)
+- [x] Selected Connection quick editor (stiffness/damping/length/angles)
 
 ## Physics and Mapping Checklist
 

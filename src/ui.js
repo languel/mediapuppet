@@ -35,6 +35,20 @@ export class UIController {
     this.partName = document.getElementById("part-name");
     this.partFill = document.getElementById("part-fill");
     this.partStroke = document.getElementById("part-stroke");
+    this.partDensity = document.getElementById("part-density");
+    this.partMass = document.getElementById("part-mass");
+    this.partFriction = document.getElementById("part-friction");
+    this.partRestitution = document.getElementById("part-restitution");
+    this.partAirDrag = document.getElementById("part-air-drag");
+    this.partIsStatic = document.getElementById("part-is-static");
+
+    this.selectedConnectionMeta = document.getElementById("selected-connection-meta");
+    this.connectionKindReadonly = document.getElementById("connection-kind-readonly");
+    this.connectionStiffness = document.getElementById("connection-stiffness");
+    this.connectionDamping = document.getElementById("connection-damping");
+    this.connectionLength = document.getElementById("connection-length");
+    this.connectionMinAngle = document.getElementById("connection-min-angle");
+    this.connectionMaxAngle = document.getElementById("connection-max-angle");
 
     this.connectionList = document.getElementById("connection-list");
     this.mappingList = document.getElementById("mapping-list");
@@ -123,24 +137,17 @@ export class UIController {
     this.toggleOverlap.addEventListener("change", () => {
       this.callbacks.onRuntimeToggle?.("allowPartOverlap", this.toggleOverlap.checked);
     });
-    this.runtimeAirDrag.addEventListener("change", () => {
-      this.callbacks.onRuntimeToggle?.("airDrag", Number(this.runtimeAirDrag.value));
-    });
-    this.runtimeAngularDrag.addEventListener("change", () => {
-      this.callbacks.onRuntimeToggle?.("angularDrag", Number(this.runtimeAngularDrag.value));
-    });
-    this.runtimeMaxLinearSpeed.addEventListener("change", () => {
-      this.callbacks.onRuntimeToggle?.(
-        "maxLinearSpeed",
-        Number(this.runtimeMaxLinearSpeed.value)
-      );
-    });
-    this.runtimeMaxAngularSpeed.addEventListener("change", () => {
-      this.callbacks.onRuntimeToggle?.(
-        "maxAngularSpeed",
-        Number(this.runtimeMaxAngularSpeed.value)
-      );
-    });
+    const runtimeNumeric = [
+      [this.runtimeAirDrag, "airDrag"],
+      [this.runtimeAngularDrag, "angularDrag"],
+      [this.runtimeMaxLinearSpeed, "maxLinearSpeed"],
+      [this.runtimeMaxAngularSpeed, "maxAngularSpeed"],
+    ];
+    for (const [input, key] of runtimeNumeric) {
+      const emit = () => this.callbacks.onRuntimeToggle?.(key, input.value);
+      input.addEventListener("input", emit);
+      input.addEventListener("change", emit);
+    }
     this.resetSimulation.addEventListener("click", () => {
       this.callbacks.onResetSimulation?.();
     });
@@ -160,6 +167,33 @@ export class UIController {
     this.partStroke.addEventListener("input", () => {
       this.callbacks.onPartStrokeChange?.(this.partStroke.value);
     });
+    const partPhysicsFields = [
+      [this.partDensity, "density"],
+      [this.partMass, "mass"],
+      [this.partFriction, "friction"],
+      [this.partRestitution, "restitution"],
+      [this.partAirDrag, "airDrag"],
+    ];
+    for (const [input, key] of partPhysicsFields) {
+      const emit = () => this.callbacks.onPartPhysicsChange?.(key, input.value);
+      input.addEventListener("change", emit);
+    }
+    this.partIsStatic.addEventListener("change", () => {
+      this.callbacks.onPartPhysicsChange?.("isStatic", this.partIsStatic.checked);
+    });
+
+    const connectionFields = [
+      [this.connectionStiffness, "stiffness"],
+      [this.connectionDamping, "damping"],
+      [this.connectionLength, "length"],
+      [this.connectionMinAngle, "minAngle"],
+      [this.connectionMaxAngle, "maxAngle"],
+    ];
+    for (const [input, key] of connectionFields) {
+      input.addEventListener("change", () =>
+        this.callbacks.onConnectionPropertyChange?.(key, input.value)
+      );
+    }
 
     this.mappingStream.addEventListener("change", () => {
       this.callbacks.onMappingStreamChanged?.(this.mappingStream.value);
@@ -256,20 +290,19 @@ export class UIController {
     this.runtimeMaxAngularSpeed.value = String(settings.maxAngularSpeed ?? 3.4);
     this.setPauseState(Boolean(settings.simPaused));
 
-    const editorLocked = mode === "editor";
-    const physicsLocked = editorLocked || !settings.physicsEnabled;
-    this.toggleMappings.disabled = editorLocked;
-    this.togglePhysics.disabled = editorLocked;
-    this.toggleGravity.disabled = physicsLocked;
-    this.toggleOverlap.disabled = physicsLocked;
-    this.runtimeAirDrag.disabled = physicsLocked;
-    this.runtimeAngularDrag.disabled = physicsLocked;
-    this.runtimeMaxLinearSpeed.disabled = physicsLocked;
-    this.runtimeMaxAngularSpeed.disabled = physicsLocked;
+    const physicsLocked = !settings.physicsEnabled;
+    this.toggleMappings.disabled = false;
+    this.togglePhysics.disabled = false;
+    this.toggleGravity.disabled = false;
+    this.toggleOverlap.disabled = false;
+    this.runtimeAirDrag.disabled = false;
+    this.runtimeAngularDrag.disabled = false;
+    this.runtimeMaxLinearSpeed.disabled = false;
+    this.runtimeMaxAngularSpeed.disabled = false;
     this.pauseSimulation.disabled = physicsLocked;
     this.relaxIterations.disabled = physicsLocked;
     this.relaxSimulation.disabled = physicsLocked;
-    this.resetSimulation.disabled = editorLocked;
+    this.resetSimulation.disabled = physicsLocked;
   }
 
   setPauseState(paused) {
@@ -289,11 +322,93 @@ export class UIController {
   setSelectedPart(part) {
     if (!part) {
       this.partName.value = "";
+      this.partFill.value = "#f6d08a";
+      this.partStroke.value = "#2a2b2e";
+      this.partDensity.value = "";
+      this.partMass.value = "";
+      this.partFriction.value = "";
+      this.partRestitution.value = "";
+      this.partAirDrag.value = "";
+      this.partIsStatic.checked = false;
+      this.setPartPhysicsEnabled(false);
       return;
     }
+    this.setPartPhysicsEnabled(true);
     this.partName.value = part.name;
     this.partFill.value = normalizeColor(part.visual.fill);
     this.partStroke.value = normalizeColor(part.visual.stroke);
+    this.partDensity.value =
+      Number.isFinite(part.physics.density) && part.physics.density > 0
+        ? String(part.physics.density)
+        : "";
+    this.partMass.value = String(part.physics.mass ?? 1);
+    this.partFriction.value = String(part.physics.friction ?? 0.08);
+    this.partRestitution.value = String(part.physics.restitution ?? 0.2);
+    this.partAirDrag.value =
+      Number.isFinite(part.physics.airDrag) && part.physics.airDrag >= 0
+        ? String(part.physics.airDrag)
+        : "";
+    this.partIsStatic.checked = Boolean(part.physics.isStatic);
+  }
+
+  setPartPhysicsEnabled(enabled) {
+    const controls = [
+      this.partName,
+      this.partFill,
+      this.partStroke,
+      this.partDensity,
+      this.partMass,
+      this.partFriction,
+      this.partRestitution,
+      this.partAirDrag,
+      this.partIsStatic,
+    ];
+    for (const control of controls) {
+      control.disabled = !enabled;
+    }
+  }
+
+  setSelectedConnection(connection) {
+    if (!connection) {
+      this.selectedConnectionMeta.textContent = "None selected";
+      this.connectionKindReadonly.value = "-";
+      this.connectionStiffness.value = "";
+      this.connectionDamping.value = "";
+      this.connectionLength.value = "";
+      this.connectionMinAngle.value = "";
+      this.connectionMaxAngle.value = "";
+      this.setConnectionControlsEnabled(false);
+      return;
+    }
+
+    this.selectedConnectionMeta.textContent = `${connection.kind} ${connection.id}`;
+    this.connectionKindReadonly.value = connection.kind;
+    this.connectionStiffness.value = String(connection.config.stiffness ?? 0);
+    this.connectionDamping.value = String(connection.config.damping ?? 0);
+    this.connectionLength.value = String(
+      connection.kind === "spring"
+        ? connection.config.restLength ?? 0
+        : connection.config.length ?? 0
+    );
+    this.connectionMinAngle.value = String(connection.config.minAngle ?? -Math.PI);
+    this.connectionMaxAngle.value = String(connection.config.maxAngle ?? Math.PI);
+    this.setConnectionControlsEnabled(true, connection.kind);
+  }
+
+  setConnectionControlsEnabled(enabled, kind = "joint") {
+    const controls = [
+      this.connectionStiffness,
+      this.connectionDamping,
+      this.connectionLength,
+      this.connectionMinAngle,
+      this.connectionMaxAngle,
+    ];
+    for (const control of controls) {
+      control.disabled = !enabled;
+    }
+    const isSpring = enabled && kind === "spring";
+    this.connectionMinAngle.disabled = !enabled || isSpring;
+    this.connectionMaxAngle.disabled = !enabled || isSpring;
   }
 
   setStatus(text) {
