@@ -161,6 +161,24 @@
               <input id="connection-max-angle" type="number" step="0.01" />
             </label>
           </div>
+          <div class="split-inputs">
+            <label>
+              Preset
+              <select id="connection-preset">
+                <option value="custom">custom</option>
+                <option value="string">string</option>
+                <option value="spring">spring</option>
+                <option value="stick">stick</option>
+              </select>
+            </label>
+            <label>
+              Actions
+              <div class="cluster">
+                <button id="connection-apply-preset" class="chip">Apply Preset</button>
+                <button id="connection-recalc-length" class="chip">Recalc Length</button>
+              </div>
+            </label>
+          </div>
           <p class="hint">For springs, Rest/Length edits rest length. For joints, it edits constraint length + angle limits.</p>
         </section>
 

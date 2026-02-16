@@ -126,6 +126,8 @@ Default runtime settings:
 - [x] Transform frame with rotate + scale handles
 - [x] Selected Part physics editor (density/mass/friction/restitution/airDrag/static)
 - [x] Selected Connection quick editor (stiffness/damping/length/angles)
+- [x] Selected Connection recalc-length action (from current anchor distance)
+- [x] Selected Connection presets (`string`, `spring`, `stick`)
 
 ## Physics and Mapping Checklist
 

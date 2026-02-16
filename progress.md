@@ -117,3 +117,20 @@ we need undo/redo anand shortcuts for editor/perform/map
   - selected connection quick edits persist into model
   - perform-mode runtime edits still update successfully
   - console/page errors: none
+
+## Follow-up Pass (Connection Recalc + Presets)
+- Added Selected Connection actions in panel:
+  - `Recalc Length` button (recomputes length/rest length from current anchor distance)
+  - preset selector + `Apply Preset` button (`string`, `spring`, `stick`)
+- Presets now apply stiffness+damping and set length/rest length to current distance while preserving joint angle limits.
+- Added app callbacks:
+  - `onConnectionPreset`
+  - `onConnectionRecalcLength`
+- Added helper logic:
+  - `getConnectionDistanceFromCurrentPose(connection)`
+  - `getConnectionPresetValues(kind, presetKey, distance)`
+- Validation (Playwright targeted run):
+  - select connection, apply `stick` preset -> stiffness/damping updated
+  - manually edit length
+  - press `Recalc Length` -> length restored to actual anchor distance
+  - selected connection remained active; no console/page errors

@@ -104,6 +104,8 @@ Anchors used by part-to-part joints/springs are not implicitly background-pinned
   - `stiffness`, `damping`
   - `rest/length` (`restLength` for springs, `length` for joints)
   - `minAngle`, `maxAngle` (joints)
+  - `Recalc Length` to recompute from current anchor distance after manual edits
+  - presets: `string`, `spring`, `stick`
 
 ## Mapping Studio
 

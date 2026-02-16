@@ -99,6 +99,8 @@ const ui = new UIController(
     onPartStrokeChange: restyleSelectedPartStroke,
     onPartPhysicsChange: setSelectedPartPhysics,
     onConnectionPropertyChange: setSelectedConnectionProperty,
+    onConnectionPreset: applyConnectionPreset,
+    onConnectionRecalcLength: recalcSelectedConnectionLength,
     onMappingTargetTypeChanged: refreshMappingTargetItems,
     onMappingTargetPropChanged: refreshMappingFeatureOptions,
     onMappingStreamChanged: refreshMappingFeatureOptions,
@@ -1583,6 +1585,98 @@ function setSelectedConnectionProperty(key, rawValue) {
   physicsEngine.invalidate();
   refreshPanelData();
   updateHistoryButtons();
+}
+
+function recalcSelectedConnectionLength() {
+  const connection = state.puppet.getConnectionById(state.selectedConnectionId);
+  if (!connection) return;
+  const distance = getConnectionDistanceFromCurrentPose(connection);
+  if (!Number.isFinite(distance)) {
+    ui.setStatus("Could not recalc length: missing connection anchors.");
+    return;
+  }
+
+  const targetKey = connection.kind === "spring" ? "restLength" : "length";
+  const current = Number(connection.config[targetKey]);
+  if (Math.abs(current - distance) < 1e-6) {
+    ui.setStatus("Connection length already matches current anchor distance.");
+    return;
+  }
+
+  recordHistoryCheckpoint();
+  connection.config[targetKey] = distance;
+  physicsEngine.invalidate();
+  refreshPanelData();
+  updateHistoryButtons();
+  ui.setStatus(
+    connection.kind === "spring"
+      ? `Recalculated spring rest length to ${distance.toFixed(2)}.`
+      : `Recalculated joint length to ${distance.toFixed(2)}.`
+  );
+}
+
+function applyConnectionPreset(presetKey) {
+  const connection = state.puppet.getConnectionById(state.selectedConnectionId);
+  if (!connection) return;
+  if (!presetKey || presetKey === "custom") {
+    ui.setStatus("Preset set to custom (no changes applied).");
+    return;
+  }
+
+  const distance = getConnectionDistanceFromCurrentPose(connection);
+  if (!Number.isFinite(distance)) {
+    ui.setStatus("Could not apply preset: missing connection anchors.");
+    return;
+  }
+
+  const presetValues = getConnectionPresetValues(connection.kind, presetKey, distance);
+  if (!presetValues) {
+    ui.setStatus(`Unknown preset: ${presetKey}.`);
+    return;
+  }
+
+  recordHistoryCheckpoint();
+  connection.config.stiffness = presetValues.stiffness;
+  connection.config.damping = presetValues.damping;
+  if (connection.kind === "spring") {
+    connection.config.restLength = presetValues.length;
+  } else {
+    connection.config.length = presetValues.length;
+  }
+  physicsEngine.invalidate();
+  refreshPanelData();
+  updateHistoryButtons();
+  ui.setStatus(
+    `Applied ${presetKey} preset to ${connection.kind} ${connection.id} (${presetValues.length.toFixed(2)} length).`
+  );
+}
+
+function getConnectionDistanceFromCurrentPose(connection) {
+  const endpoints = getConnectionWorldEndpoints(connection);
+  if (!endpoints) return null;
+  return distanceBetween(endpoints.a, endpoints.b);
+}
+
+function getConnectionPresetValues(kind, presetKey, distance) {
+  const valuesByPreset = {
+    string: {
+      spring: { stiffness: 0.08, damping: 0.3 },
+      joint: { stiffness: 0.42, damping: 0.26 },
+    },
+    spring: {
+      spring: { stiffness: 0.2, damping: 0.14 },
+      joint: { stiffness: 0.78, damping: 0.14 },
+    },
+    stick: {
+      spring: { stiffness: 0.96, damping: 0.24 },
+      joint: { stiffness: 0.96, damping: 0.24 },
+    },
+  };
+  const byKind = valuesByPreset[presetKey];
+  if (!byKind) return null;
+  const preset = byKind[kind === "spring" ? "spring" : "joint"];
+  if (!preset) return null;
+  return { ...preset, length: Math.max(0, distance) };
 }
 
 function refreshPanelData() {

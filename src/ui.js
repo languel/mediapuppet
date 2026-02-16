@@ -49,6 +49,9 @@ export class UIController {
     this.connectionLength = document.getElementById("connection-length");
     this.connectionMinAngle = document.getElementById("connection-min-angle");
     this.connectionMaxAngle = document.getElementById("connection-max-angle");
+    this.connectionPreset = document.getElementById("connection-preset");
+    this.connectionApplyPreset = document.getElementById("connection-apply-preset");
+    this.connectionRecalcLength = document.getElementById("connection-recalc-length");
 
     this.connectionList = document.getElementById("connection-list");
     this.mappingList = document.getElementById("mapping-list");
@@ -194,6 +197,12 @@ export class UIController {
         this.callbacks.onConnectionPropertyChange?.(key, input.value)
       );
     }
+    this.connectionApplyPreset.addEventListener("click", () => {
+      this.callbacks.onConnectionPreset?.(this.connectionPreset.value);
+    });
+    this.connectionRecalcLength.addEventListener("click", () => {
+      this.callbacks.onConnectionRecalcLength?.();
+    });
 
     this.mappingStream.addEventListener("change", () => {
       this.callbacks.onMappingStreamChanged?.(this.mappingStream.value);
@@ -377,6 +386,7 @@ export class UIController {
       this.connectionLength.value = "";
       this.connectionMinAngle.value = "";
       this.connectionMaxAngle.value = "";
+      this.connectionPreset.value = "custom";
       this.setConnectionControlsEnabled(false);
       return;
     }
@@ -392,6 +402,7 @@ export class UIController {
     );
     this.connectionMinAngle.value = String(connection.config.minAngle ?? -Math.PI);
     this.connectionMaxAngle.value = String(connection.config.maxAngle ?? Math.PI);
+    this.connectionPreset.value = "custom";
     this.setConnectionControlsEnabled(true, connection.kind);
   }
 
@@ -402,6 +413,9 @@ export class UIController {
       this.connectionLength,
       this.connectionMinAngle,
       this.connectionMaxAngle,
+      this.connectionPreset,
+      this.connectionApplyPreset,
+      this.connectionRecalcLength,
     ];
     for (const control of controls) {
       control.disabled = !enabled;
