@@ -32,7 +32,15 @@
         "restitution": 0.2,
         "isStatic": false
       },
-      "anchors": [{ "id": "anchor_torso_shoulder", "x": 45, "y": -22 }]
+      "anchors": [
+        {
+          "id": "anchor_torso_shoulder",
+          "x": 45,
+          "y": -22,
+          "pinned": true,
+          "pin": null
+        }
+      ]
     },
     {
       "id": "part_arm",
@@ -63,7 +71,15 @@
         "restitution": 0.2,
         "isStatic": false
       },
-      "anchors": [{ "id": "anchor_arm_shoulder", "x": -14, "y": -35 }]
+      "anchors": [
+        {
+          "id": "anchor_arm_shoulder",
+          "x": -14,
+          "y": -35,
+          "pinned": true,
+          "pin": null
+        }
+      ]
     }
   ],
   "connections": [
@@ -75,7 +91,7 @@
       "config": {
         "stiffness": 0.9,
         "damping": 0.06,
-        "length": 0,
+        "length": 62.38908325391103,
         "minAngle": -1.4,
         "maxAngle": 1.2
       }
@@ -116,6 +132,11 @@
     "gravityEnabled": false,
     "mappingsEnabled": false,
     "gravity": { "x": 0, "y": 1 },
+    "allowPartOverlap": true,
+    "airDrag": 0.06,
+    "angularDrag": 0.12,
+    "maxLinearSpeed": 950,
+    "maxAngularSpeed": 3.4,
     "snap": false,
     "mediapipeVisualsEnabled": true
   }

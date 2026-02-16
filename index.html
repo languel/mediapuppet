@@ -14,22 +14,24 @@
       </div>
 
       <div class="cluster" id="mode-cluster" aria-label="Mode">
-        <button data-mode="editor" class="chip is-active">Editor</button>
-        <button data-mode="map" class="chip">Map</button>
-        <button data-mode="perform" class="chip">Perform</button>
+        <button data-mode="editor" class="chip is-active">Editor (Alt+1)</button>
+        <button data-mode="map" class="chip">Map (Alt+2)</button>
+        <button data-mode="perform" class="chip">Perform (Alt+3)</button>
       </div>
 
       <div class="cluster" id="tool-cluster" aria-label="Tools">
-        <button data-tool="select" class="chip is-active">Select (V)</button>
-        <button data-tool="part" class="chip">Part (P)</button>
-        <button data-tool="anchor" class="chip">Anchor (A)</button>
-        <button data-tool="joint" class="chip">Joint (J)</button>
-        <button data-tool="spring" class="chip">Spring (S)</button>
-        <button data-tool="map" class="chip">Map (M)</button>
-        <button data-tool="erase" class="chip">Erase (E)</button>
+        <button data-tool="select" class="chip is-active">Select (Alt+V)</button>
+        <button data-tool="part" class="chip">Part (Alt+P)</button>
+        <button data-tool="anchor" class="chip">Anchor (Alt+A)</button>
+        <button data-tool="joint" class="chip">Joint (Alt+J)</button>
+        <button data-tool="spring" class="chip">Spring (Alt+S)</button>
+        <button data-tool="map" class="chip">Map (Alt+M)</button>
+        <button data-tool="erase" class="chip">Erase (Alt+E)</button>
       </div>
 
       <div class="cluster">
+        <button id="undo-action" class="chip">Undo (Ctrl/Cmd+Z)</button>
+        <button id="redo-action" class="chip">Redo (Ctrl/Cmd+Y)</button>
         <button id="new-puppet" class="chip">New</button>
         <button id="load-example" class="chip">Load Example</button>
         <button id="save-puppet" class="chip">Save JSON</button>
@@ -50,7 +52,37 @@
           <label><input id="toggle-physics" type="checkbox" /> Physics enabled</label>
           <label><input id="toggle-gravity" type="checkbox" /> Gravity enabled</label>
           <label><input id="toggle-mappings" type="checkbox" /> Mappings enabled</label>
-          <button id="reset-simulation" class="chip">Reset Sim</button>
+          <label><input id="toggle-overlap" type="checkbox" /> Allow part overlap</label>
+          <label>
+            Viscosity (air drag)
+            <input id="runtime-air-drag" type="number" min="0" max="1" step="0.01" value="0.06" />
+          </label>
+          <label>
+            Angular damping
+            <input id="runtime-angular-drag" type="number" min="0" max="1" step="0.01" value="0.12" />
+          </label>
+          <label>
+            Max linear speed
+            <input id="runtime-max-linear-speed" type="number" min="0" step="10" value="950" />
+          </label>
+          <label>
+            Max angular speed
+            <input id="runtime-max-angular-speed" type="number" min="0" step="0.1" value="3.4" />
+          </label>
+          <div class="cluster">
+            <button id="pause-simulation" class="chip">Pause Sim</button>
+            <button id="reset-simulation" class="chip">Reset Sim</button>
+          </div>
+          <div class="split-inputs">
+            <label>
+              Relax Iterations
+              <input id="relax-iterations" type="number" min="1" step="1" value="24" />
+            </label>
+            <label>
+              Relax Solver
+              <button id="relax-simulation" class="chip">Relax Now</button>
+            </label>
+          </div>
           <p class="hint">
             Defaults: all runtime toggles are off in Editor mode. Perform mode turns on physics + mappings.
           </p>
@@ -131,6 +163,7 @@
             Target Type
             <select id="mapping-target-type">
               <option value="part">Part</option>
+              <option value="anchor">Anchor</option>
               <option value="connection">Connection</option>
               <option value="global">Global</option>
             </select>

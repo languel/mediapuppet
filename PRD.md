@@ -92,6 +92,7 @@ Default runtime settings:
 - [x] Face feature selection
 - [x] Source-first mapping flow (MediaPipe -> puppet target)
 - [x] Target-first mapping flow (puppet target -> MediaPipe)
+- [x] Anchor target mapping (`world.x`, `world.y`, `pinned`)
 - [x] Operator set: `relativeMotion`, `normalizedMotion`, `speed`, `angle`, `distance`
 - [x] Two-feature operator support (`angle`, `distance`)
 - [x] Live signal preview before confirming mapping
@@ -100,8 +101,11 @@ Default runtime settings:
 ## Tooling and UX Checklist
 
 - [x] Tool palette with visible active tool
-- [x] Shortcut map (`V`, `P`, `A`, `J`, `S`, `M`, `Space`)
-- [x] Shortcut map includes erase (`E`) and non-destructive perform interaction
+- [x] Shortcut map (`Alt+V`, `Alt+P`, `Alt+A`, `Alt+J`, `Alt+S`, `Alt+M`, `Space`)
+- [x] Mode shortcuts (`Alt+1`, `Alt+2`, `Alt+3`) for editor/map/perform
+- [x] Undo/redo shortcuts (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`, `Ctrl/Cmd+Y`)
+- [x] Perform-mode grab mechanics with select tool (`Alt+V`) for live physics testing
+- [x] Shortcut map includes erase (`Alt+E`) and non-destructive perform interaction
 - [x] Draw-part flow with immediate naming
 - [x] Freehand/polyline stroke capture for part creation
 - [x] Dynamic curve simplification while drawing
@@ -112,6 +116,13 @@ Default runtime settings:
 - [x] Modal system for mapping and connection config
 - [x] Settings/config panel for global toggles and defaults
 - [x] Reset simulation control (restore pre-perform pose)
+- [x] Pause simulation control (freeze/resume in map/perform)
+- [x] Relax/recalculate control (recompute constraint lengths from current pose + iterative solver settle)
+- [x] Select-mode anchor and joint picking (not hidden behind part hit priority)
+- [x] Multi-select via shift-click
+- [x] Box select drag in select mode
+- [x] Lasso select drag in select mode (`Alt+drag`)
+- [x] Transform frame with rotate + scale handles
 
 ## Physics and Mapping Checklist
 
@@ -122,6 +133,7 @@ Default runtime settings:
 - [x] Operator extraction layer (raw landmarks -> derived signals)
 - [x] Smoothing/deadzone/invert options
 - [x] Toggle behavior validated across mode switches
+- [x] Runtime stabilization controls (overlap toggle, air drag, angular damping, speed limits)
 
 ## Input Adapter Checklist
 
@@ -138,6 +150,7 @@ Default runtime settings:
 - [x] Import puppet JSON
 - [x] Versioned document schema field
 - [x] Minimal migration strategy for future schema changes
+- [x] localStorage autosave + restore of current puppet state
 
 ## Pedagogy Checklist
 
@@ -155,6 +168,7 @@ Default runtime settings:
 
 ### M2: Rigging basics
 - [x] Anchors
+- [x] Anchors pin to background by default in perform mode
 - [x] Joints
 - [x] Springs
 - [x] Overlap-aware joint creation
@@ -195,3 +209,7 @@ Default runtime settings:
 | 2026-02-16 | Stroke-based part drawing implemented | done | Replaced rectangle draft with simplified freehand/polyline capture; closed loops become polygon mask containers |
 | 2026-02-16 | Full v0 implementation completed | done | Added rigging tools, modal workflows, mapping engine, input learning, physics integration, adapter scaffolds, migration, and starter example docs/assets |
 | 2026-02-16 | Perform stability + reset/erase pass | done | Initialized spring/joint distances from actual anchor spacing, added reset simulation control, and added erase tool flow |
+| 2026-02-16 | Runtime stabilization + history shortcuts pass | done | Added overlap-safe runtime controls, damping/speed constraints, undo/redo stack + buttons, and mode shortcuts (`1`/`2`/`3`) |
+| 2026-02-16 | Anchor world-pinning + anchor mapping targets | done | Anchors now pin to background by default in perform mode and can be driven via mapping targets (`anchor.world.x/y`) |
+| 2026-02-16 | Physics regression fix + perform grab + autosave | done | Disabled implicit pinning for anchors already in part-to-part constraints, added perform grab with `V`, and added localStorage draft restore |
+| 2026-02-16 | Select/transform + relax stabilization pass | done | Added Alt-modified shortcuts, anchor/connection selection priority, shift+box+lasso selection, rotate/scale handles, pause/relax controls, and damped pin correction |

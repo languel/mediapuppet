@@ -236,6 +236,29 @@ function applyMappingTarget(puppet, target, value) {
     return;
   }
 
+  if (target.type === "anchor") {
+    const targetAnchor = puppet.getAnchorTarget(target.id);
+    if (!targetAnchor) return;
+
+    if (propPath === "world.x" || propPath === "world.y") {
+      ensureAnchorPinWorld(targetAnchor.part, targetAnchor.anchor);
+      if (propPath === "world.x") {
+        targetAnchor.anchor.pin.x = value;
+      } else {
+        targetAnchor.anchor.pin.y = value;
+      }
+      return;
+    }
+
+    if (propPath === "pinned") {
+      targetAnchor.anchor.pinned = Boolean(value);
+      return;
+    }
+
+    setByPath(targetAnchor.anchor, propPath, value);
+    return;
+  }
+
   if (target.type === "global") {
     const normalizedPath = propPath.startsWith("settings.")
       ? propPath.slice("settings.".length)
@@ -256,6 +279,26 @@ function setByPath(object, path, value) {
     current = current[key];
   }
   current[keys[keys.length - 1]] = value;
+}
+
+function ensureAnchorPinWorld(part, anchor) {
+  if (Number.isFinite(anchor?.pin?.x) && Number.isFinite(anchor?.pin?.y)) return;
+  const world = anchorWorldPoint(part, anchor);
+  anchor.pin = { x: world.x, y: world.y };
+}
+
+function anchorWorldPoint(part, anchor) {
+  const rotation = part.transform.rotation ?? 0;
+  const scaleX = part.transform.scaleX ?? 1;
+  const scaleY = part.transform.scaleY ?? 1;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  const x = (anchor.x ?? 0) * scaleX;
+  const y = (anchor.y ?? 0) * scaleY;
+  return {
+    x: (part.transform.x ?? 0) + x * cos - y * sin,
+    y: (part.transform.y ?? 0) + x * sin + y * cos,
+  };
 }
 
 function clamp(value, min, max) {

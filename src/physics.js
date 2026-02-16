@@ -1,4 +1,4 @@
-import { polygonBounds } from "./stage.js";
+import { localToWorld, polygonBounds } from "./stage.js";
 
 export class PhysicsEngine {
   constructor() {
@@ -6,16 +6,22 @@ export class PhysicsEngine {
     this.enabled = Boolean(this.Matter);
     this.engine = this.enabled ? this.Matter.Engine.create() : null;
     this.world = this.engine?.world ?? null;
+    this.nonCollidingGroup =
+      this.enabled && this.Matter.Body?.nextGroup
+        ? this.Matter.Body.nextGroup(true)
+        : -1;
     this.bodyByPartId = new Map();
     this.constraintByConnectionId = new Map();
+    this.pinConstraintByAnchorId = new Map();
+    this.grabConstraint = null;
     this.signature = "";
 
     if (this.enabled) {
       this.world.gravity.x = 0;
       this.world.gravity.y = 0;
-      this.engine.positionIterations = 10;
-      this.engine.velocityIterations = 8;
-      this.engine.constraintIterations = 6;
+      this.engine.positionIterations = 12;
+      this.engine.velocityIterations = 10;
+      this.engine.constraintIterations = 12;
     }
   }
 
@@ -44,11 +50,53 @@ export class PhysicsEngine {
 
     this.Matter.Engine.update(this.engine, Math.max(1, deltaSeconds * 1000));
     this.applyJointLimits(puppet);
+    this.applyVelocityConstraints(puppet, deltaSeconds);
+    this.applyAnchorCorrections(puppet);
     this.syncPuppetFromBodies(puppet);
+  }
+
+  relax(puppet, options = {}) {
+    if (!this.ensureSync(puppet)) return false;
+    const iterations = clampInt(options.iterations ?? 24, 1, 240);
+    const timestepMs = 1000 / 120;
+
+    this.world.gravity.x = 0;
+    this.world.gravity.y = 0;
+
+    for (let i = 0; i < iterations; i += 1) {
+      this.syncConstraintPropertiesFromPuppet(puppet);
+      this.Matter.Engine.update(this.engine, timestepMs);
+      this.applyJointLimits(puppet);
+      this.applyVelocityConstraints(
+        {
+          ...puppet,
+          settings: {
+            ...puppet.settings,
+            angularDrag: Math.max(0.35, puppet.settings.angularDrag ?? 0),
+          },
+        },
+        1 / 120
+      );
+      this.applyAnchorCorrections(puppet);
+
+      for (const body of this.bodyByPartId.values()) {
+        if (!body || body.isStatic) continue;
+        this.Matter.Body.setVelocity(body, {
+          x: body.velocity.x * 0.78,
+          y: body.velocity.y * 0.78,
+        });
+        this.Matter.Body.setAngularVelocity(body, body.angularVelocity * 0.72);
+      }
+    }
+
+    this.syncPuppetFromBodies(puppet);
+    this.pushTransformsFromPuppet(puppet);
+    return true;
   }
 
   pushTransformsFromPuppet(puppet) {
     if (!this.ensureSync(puppet)) return;
+
     for (const part of puppet.parts) {
       const body = this.bodyByPartId.get(part.id);
       if (!body) continue;
@@ -60,6 +108,8 @@ export class PhysicsEngine {
       this.Matter.Body.setVelocity(body, { x: 0, y: 0 });
       this.Matter.Body.setAngularVelocity(body, 0);
     }
+
+    this.syncConstraintPropertiesFromPuppet(puppet, { resetImplicitPins: true });
   }
 
   applyPartTargetOverride(partId, prop, value) {
@@ -80,21 +130,71 @@ export class PhysicsEngine {
     }
   }
 
+  startGrab(puppet, partId, worldPoint) {
+    if (!this.ensureSync(puppet)) return false;
+    this.endGrab();
+
+    const body = this.bodyByPartId.get(partId);
+    if (!body || body.isStatic) return false;
+
+    this.grabConstraint = this.Matter.Constraint.create({
+      bodyA: body,
+      pointA: worldToBodyLocal(body, worldPoint),
+      pointB: { x: worldPoint.x, y: worldPoint.y },
+      length: 0,
+      stiffness: 0.22,
+      damping: 0.2,
+      label: "grab",
+    });
+    this.Matter.World.add(this.world, this.grabConstraint);
+    return true;
+  }
+
+  updateGrabTarget(worldPoint) {
+    if (!this.grabConstraint) return;
+    this.grabConstraint.pointB = { x: worldPoint.x, y: worldPoint.y };
+  }
+
+  endGrab() {
+    if (!this.grabConstraint) return;
+    if (this.world) {
+      this.Matter.Composite.remove(this.world, this.grabConstraint, true);
+    }
+    this.grabConstraint = null;
+  }
+
   invalidate() {
+    this.endGrab();
     this.signature = "";
   }
 
   rebuildFromPuppet(puppet) {
     const world = this.world;
+    this.endGrab();
     this.Matter.Composite.clear(world, false, true);
     this.bodyByPartId.clear();
     this.constraintByConnectionId.clear();
+    this.pinConstraintByAnchorId.clear();
 
     for (const part of puppet.parts) {
-      const body = this.createBodyForPart(part);
+      const body = this.createBodyForPart(part, puppet.settings);
       if (!body) continue;
       this.bodyByPartId.set(part.id, body);
       this.Matter.World.add(world, body);
+    }
+
+    const connectedAnchors = buildConnectedAnchorSet(puppet);
+    for (const part of puppet.parts) {
+      for (const anchor of part.anchors ?? []) {
+        const pinConstraint = this.createPinConstraintForAnchor(
+          part,
+          anchor,
+          connectedAnchors
+        );
+        if (!pinConstraint) continue;
+        this.pinConstraintByAnchorId.set(anchor.id, pinConstraint);
+        this.Matter.World.add(world, pinConstraint);
+      }
     }
 
     for (const connection of puppet.connections) {
@@ -105,57 +205,36 @@ export class PhysicsEngine {
     }
   }
 
-  createBodyForPart(part) {
+  createBodyForPart(part, settings = {}) {
     const Matter = this.Matter;
+    const allowPartOverlap = settings.allowPartOverlap !== false;
+    const globalAirDrag = clamp(settings.airDrag ?? 0.06, 0, 1);
     const options = {
       friction: part.physics.friction ?? 0.08,
       restitution: part.physics.restitution ?? 0.2,
+      frictionAir: clamp(part.physics.airDrag ?? globalAirDrag, 0, 1),
       isStatic: Boolean(part.physics.isStatic),
       label: part.id,
+      collisionFilter: {
+        group: allowPartOverlap ? this.nonCollidingGroup : 0,
+      },
     };
 
-    let body = null;
-    if (part.shape.type === "polygon" && part.shape.points.length >= 3) {
-      const scaledPoints = part.shape.points.map((point) => ({
-        x: point.x * (part.transform.scaleX ?? 1),
-        y: point.y * (part.transform.scaleY ?? 1),
-      }));
-      const fromVertices = Matter.Bodies.fromVertices(
-        part.transform.x,
-        part.transform.y,
-        [scaledPoints],
-        options,
-        true
-      );
-      body = Array.isArray(fromVertices) ? fromVertices[0] : fromVertices;
+    const scaledPoints = part.shape.points.map((point) => ({
+      x: point.x * (part.transform.scaleX ?? 1),
+      y: point.y * (part.transform.scaleY ?? 1),
+    }));
+    const bounds = polygonBounds(scaledPoints);
+    const width = Math.max(12, bounds.maxX - bounds.minX);
+    const height = Math.max(12, bounds.maxY - bounds.minY);
 
-      if (!body || !Number.isFinite(body.position?.x) || !Number.isFinite(body.position?.y)) {
-        const bounds = polygonBounds(scaledPoints);
-        body = Matter.Bodies.rectangle(
-          part.transform.x,
-          part.transform.y,
-          Math.max(12, bounds.maxX - bounds.minX),
-          Math.max(12, bounds.maxY - bounds.minY),
-          options
-        );
-      }
-    } else {
-      const scaledPoints = part.shape.points.map((point) => ({
-        x: point.x * (part.transform.scaleX ?? 1),
-        y: point.y * (part.transform.scaleY ?? 1),
-      }));
-      const bounds = polygonBounds(scaledPoints);
-      const width = Math.max(12, bounds.maxX - bounds.minX);
-      const height = Math.max(12, bounds.maxY - bounds.minY);
-      body = Matter.Bodies.rectangle(
-        part.transform.x,
-        part.transform.y,
-        width,
-        height,
-        options
-      );
-    }
-
+    const body = Matter.Bodies.rectangle(
+      part.transform.x,
+      part.transform.y,
+      width,
+      height,
+      options
+    );
     if (!body) return null;
 
     if (Number.isFinite(part.transform.rotation)) {
@@ -166,6 +245,7 @@ export class PhysicsEngine {
     if (!body.isStatic) {
       Matter.Body.setMass(body, desiredMass);
     }
+
     body.plugin.partId = part.id;
     return body;
   }
@@ -180,8 +260,8 @@ export class PhysicsEngine {
     const bodyB = this.bodyByPartId.get(partB.id);
     if (!bodyA || !bodyB) return null;
 
-    const anchorA = getAnchorLocal(partA, connection.a.anchorId);
-    const anchorB = getAnchorLocal(partB, connection.b.anchorId);
+    const anchorA = getAnchorBodyLocal(bodyA, partA, connection.a.anchorId);
+    const anchorB = getAnchorBodyLocal(bodyB, partB, connection.b.anchorId);
     const config = connection.config ?? {};
 
     if (connection.kind === "spring") {
@@ -209,19 +289,54 @@ export class PhysicsEngine {
     });
   }
 
+  createPinConstraintForAnchor(part, anchor, connectedAnchors) {
+    const body = this.bodyByPartId.get(part.id);
+    if (!body) return null;
+
+    const pointA = getAnchorBodyLocal(body, part, anchor.id);
+    const explicitPin = hasExplicitPinWorld(anchor);
+    const active = shouldPinAnchor(part, anchor, connectedAnchors);
+    const pointB = explicitPin
+      ? { x: anchor.pin.x, y: anchor.pin.y }
+      : localToWorld(part, anchor);
+
+    return this.Matter.Constraint.create({
+      bodyA: body,
+      pointA,
+      pointB,
+      length: 0,
+      stiffness: active ? anchor.pinStiffness ?? 0.5 : 0,
+      damping: active ? anchor.pinDamping ?? 0.36 : 0,
+      label: `pin:${anchor.id}`,
+      plugin: {
+        anchorId: anchor.id,
+        partId: part.id,
+        active,
+      },
+    });
+  }
+
   syncBodyPropertiesFromPuppet(puppet) {
+    const allowPartOverlap = puppet.settings.allowPartOverlap !== false;
+    const globalAirDrag = clamp(puppet.settings.airDrag ?? 0.06, 0, 1);
+
     for (const part of puppet.parts) {
       const body = this.bodyByPartId.get(part.id);
       if (!body) continue;
       body.friction = part.physics.friction ?? 0.08;
       body.restitution = part.physics.restitution ?? 0.2;
+      body.frictionAir = clamp(part.physics.airDrag ?? globalAirDrag, 0, 1);
+      body.collisionFilter.group = allowPartOverlap ? this.nonCollidingGroup : 0;
       if (!body.isStatic) {
         this.Matter.Body.setMass(body, Math.max(0.0001, part.physics.mass ?? 1));
       }
     }
   }
 
-  syncConstraintPropertiesFromPuppet(puppet) {
+  syncConstraintPropertiesFromPuppet(puppet, options = {}) {
+    const resetImplicitPins = Boolean(options.resetImplicitPins);
+    const connectedAnchors = buildConnectedAnchorSet(puppet);
+
     for (const connection of puppet.connections) {
       const constraint = this.constraintByConnectionId.get(connection.id);
       if (!constraint) continue;
@@ -230,17 +345,14 @@ export class PhysicsEngine {
       const partB = puppet.getPartById(connection.b.partId);
       const anchorA = partA?.anchors.find((anchor) => anchor.id === connection.a.anchorId);
       const anchorB = partB?.anchors.find((anchor) => anchor.id === connection.b.anchorId);
-      if (anchorA) {
-        constraint.pointA = {
-          x: anchorA.x * (partA.transform.scaleX ?? 1),
-          y: anchorA.y * (partA.transform.scaleY ?? 1),
-        };
+      const bodyA = this.bodyByPartId.get(connection.a.partId);
+      const bodyB = this.bodyByPartId.get(connection.b.partId);
+
+      if (anchorA && partA && bodyA) {
+        constraint.pointA = getAnchorBodyLocal(bodyA, partA, anchorA.id);
       }
-      if (anchorB) {
-        constraint.pointB = {
-          x: anchorB.x * (partB.transform.scaleX ?? 1),
-          y: anchorB.y * (partB.transform.scaleY ?? 1),
-        };
+      if (anchorB && partB && bodyB) {
+        constraint.pointB = getAnchorBodyLocal(bodyB, partB, anchorB.id);
       }
 
       if (connection.kind === "spring") {
@@ -250,6 +362,39 @@ export class PhysicsEngine {
       }
       constraint.stiffness = connection.config.stiffness ?? constraint.stiffness;
       constraint.damping = connection.config.damping ?? constraint.damping;
+    }
+
+    for (const part of puppet.parts) {
+      const body = this.bodyByPartId.get(part.id);
+      if (!body) continue;
+
+      for (const anchor of part.anchors ?? []) {
+        const pinConstraint = this.pinConstraintByAnchorId.get(anchor.id);
+        if (!pinConstraint) continue;
+
+        const active = shouldPinAnchor(part, anchor, connectedAnchors);
+        const explicitPin = hasExplicitPinWorld(anchor);
+
+        pinConstraint.pointA = getAnchorBodyLocal(body, part, anchor.id);
+        if (active) {
+          pinConstraint.stiffness = anchor.pinStiffness ?? 0.5;
+          pinConstraint.damping = anchor.pinDamping ?? 0.36;
+        } else {
+          pinConstraint.stiffness = 0;
+          pinConstraint.damping = 0;
+        }
+
+        if (explicitPin) {
+          pinConstraint.pointB = { x: anchor.pin.x, y: anchor.pin.y };
+        } else if (active && (resetImplicitPins || pinConstraint.plugin?.active === false)) {
+          pinConstraint.pointB = localToWorld(part, anchor);
+        }
+
+        pinConstraint.plugin = {
+          ...(pinConstraint.plugin ?? {}),
+          active,
+        };
+      }
     }
   }
 
@@ -265,10 +410,120 @@ export class PhysicsEngine {
       const relative = bodyB.angle - bodyA.angle;
       const clamped = clamp(relative, min, max);
       if (clamped !== relative) {
-        this.Matter.Body.setAngle(bodyB, bodyA.angle + clamped);
-        this.Matter.Body.setAngularVelocity(bodyB, 0);
+        const correction = (clamped - relative) * 0.45;
+        this.Matter.Body.setAngle(bodyB, bodyB.angle + correction);
+        this.Matter.Body.setAngularVelocity(bodyB, bodyB.angularVelocity * 0.55);
       }
     }
+  }
+
+  applyVelocityConstraints(puppet, deltaSeconds) {
+    const angularDrag = clamp(puppet.settings.angularDrag ?? 0.12, 0, 1);
+    const maxLinearSpeed = Math.max(0, puppet.settings.maxLinearSpeed ?? 950);
+    const maxAngularSpeed = Math.max(0, puppet.settings.maxAngularSpeed ?? 3.4);
+    const angularMultiplier = Math.exp(-angularDrag * Math.max(0, deltaSeconds) * 60);
+
+    for (const part of puppet.parts) {
+      const body = this.bodyByPartId.get(part.id);
+      if (!body || body.isStatic) continue;
+
+      if (angularDrag > 0) {
+        this.Matter.Body.setAngularVelocity(body, body.angularVelocity * angularMultiplier);
+      }
+
+      if (maxLinearSpeed > 0) {
+        const speed = Math.hypot(body.velocity.x, body.velocity.y);
+        if (Number.isFinite(speed) && speed > maxLinearSpeed) {
+          const ratio = maxLinearSpeed / speed;
+          this.Matter.Body.setVelocity(body, {
+            x: body.velocity.x * ratio,
+            y: body.velocity.y * ratio,
+          });
+        }
+      }
+
+      if (maxAngularSpeed > 0 && Math.abs(body.angularVelocity) > maxAngularSpeed) {
+        this.Matter.Body.setAngularVelocity(
+          body,
+          Math.sign(body.angularVelocity) * maxAngularSpeed
+        );
+      }
+    }
+  }
+
+  applyAnchorCorrections(puppet) {
+    const connectedAnchors = buildConnectedAnchorSet(puppet);
+
+    for (const part of puppet.parts) {
+      const body = this.bodyByPartId.get(part.id);
+      if (!body || body.isStatic) continue;
+
+      let sumDx = 0;
+      let sumDy = 0;
+      let correctionCount = 0;
+      for (const anchor of part.anchors ?? []) {
+        if (!shouldPinAnchor(part, anchor, connectedAnchors)) continue;
+        const pinConstraint = this.pinConstraintByAnchorId.get(anchor.id);
+        if (!pinConstraint?.pointB) continue;
+
+        const scaleX = part.transform.scaleX ?? 1;
+        const scaleY = part.transform.scaleY ?? 1;
+        const cos = Math.cos(body.angle);
+        const sin = Math.sin(body.angle);
+        const currentWorld = {
+          x: body.position.x + (anchor.x ?? 0) * scaleX * cos - (anchor.y ?? 0) * scaleY * sin,
+          y: body.position.y + (anchor.x ?? 0) * scaleX * sin + (anchor.y ?? 0) * scaleY * cos,
+        };
+        const targetWorld = hasExplicitPinWorld(anchor)
+          ? { x: anchor.pin.x, y: anchor.pin.y }
+          : pinConstraint.pointB;
+
+        const dx = targetWorld.x - currentWorld.x;
+        const dy = targetWorld.y - currentWorld.y;
+        if (Math.hypot(dx, dy) < 0.0001) continue;
+        sumDx += dx;
+        sumDy += dy;
+        correctionCount += 1;
+      }
+
+      if (!correctionCount) continue;
+      const avgDx = sumDx / correctionCount;
+      const avgDy = sumDy / correctionCount;
+      const magnitude = Math.hypot(avgDx, avgDy);
+      const maxStep = 14;
+      const ratio = magnitude > maxStep ? maxStep / magnitude : 1;
+
+      this.Matter.Body.setPosition(body, {
+        x: body.position.x + avgDx * ratio * 0.72,
+        y: body.position.y + avgDy * ratio * 0.72,
+      });
+      this.Matter.Body.setVelocity(body, {
+        x: body.velocity.x * 0.84,
+        y: body.velocity.y * 0.84,
+      });
+      this.Matter.Body.setAngularVelocity(body, body.angularVelocity * 0.82);
+    }
+  }
+
+  setAllVelocitiesToZero() {
+    for (const body of this.bodyByPartId.values()) {
+      if (!body || body.isStatic) continue;
+      this.Matter.Body.setVelocity(body, { x: 0, y: 0 });
+      this.Matter.Body.setAngularVelocity(body, 0);
+    }
+  }
+
+  captureAnchorWorldPoint(puppet, partId, anchorId) {
+    const part = puppet.getPartById(partId);
+    const body = this.bodyByPartId.get(partId);
+    if (!part || !body) return null;
+    const anchor = part.anchors?.find((entry) => entry.id === anchorId);
+    if (!anchor) return null;
+    const pointA = getAnchorBodyLocal(body, part, anchor.id);
+    return {
+      x: body.position.x + pointA.x * Math.cos(body.angle) - pointA.y * Math.sin(body.angle),
+      y: body.position.y + pointA.x * Math.sin(body.angle) + pointA.y * Math.cos(body.angle),
+    };
   }
 
   syncPuppetFromBodies(puppet) {
@@ -283,26 +538,69 @@ export class PhysicsEngine {
 
   computeSignature(puppet) {
     const partSignature = puppet.parts
-      .map((part) => `${part.id}:${part.shape.type}:${part.shape.points.length}:${part.anchors.length}`)
+      .map(
+        (part) =>
+          `${part.id}:${part.shape.type}:${part.shape.points.length}:${part.anchors.length}`
+      )
       .join("|");
     const connectionSignature = puppet.connections
-      .map((connection) => `${connection.id}:${connection.kind}:${connection.a.anchorId}:${connection.b.anchorId}`)
+      .map(
+        (connection) =>
+          `${connection.id}:${connection.kind}:${connection.a.anchorId}:${connection.b.anchorId}`
+      )
       .join("|");
     return `${partSignature}#${connectionSignature}`;
   }
 }
 
-function getAnchorLocal(part, anchorId) {
-  const match = part.anchors.find((anchor) => anchor.id === anchorId);
-  if (match) {
-    return {
-      x: match.x * (part.transform.scaleX ?? 1),
-      y: match.y * (part.transform.scaleY ?? 1),
-    };
+function getAnchorBodyLocal(body, part, anchorId) {
+  const anchor = part?.anchors?.find((entry) => entry.id === anchorId);
+  if (!anchor || !body) return { x: 0, y: 0 };
+  return worldToBodyLocal(body, localToWorld(part, anchor));
+}
+
+function worldToBodyLocal(body, worldPoint) {
+  const dx = worldPoint.x - body.position.x;
+  const dy = worldPoint.y - body.position.y;
+  const cos = Math.cos(-body.angle);
+  const sin = Math.sin(-body.angle);
+  return {
+    x: dx * cos - dy * sin,
+    y: dx * sin + dy * cos,
+  };
+}
+
+function hasExplicitPinWorld(anchor) {
+  return Number.isFinite(anchor?.pin?.x) && Number.isFinite(anchor?.pin?.y);
+}
+
+function buildConnectedAnchorSet(puppet) {
+  const set = new Set();
+  for (const connection of puppet.connections ?? []) {
+    if (connection?.a?.partId && connection?.a?.anchorId) {
+      set.add(anchorKey(connection.a.partId, connection.a.anchorId));
+    }
+    if (connection?.b?.partId && connection?.b?.anchorId) {
+      set.add(anchorKey(connection.b.partId, connection.b.anchorId));
+    }
   }
-  return { x: 0, y: 0 };
+  return set;
+}
+
+function shouldPinAnchor(part, anchor, connectedAnchors) {
+  if (!anchor || anchor.pinned === false) return false;
+  if (hasExplicitPinWorld(anchor)) return true;
+  return !connectedAnchors.has(anchorKey(part.id, anchor.id));
+}
+
+function anchorKey(partId, anchorId) {
+  return `${partId}:${anchorId}`;
 }
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
+}
+
+function clampInt(value, min, max) {
+  return Math.max(min, Math.min(max, Math.round(value)));
 }

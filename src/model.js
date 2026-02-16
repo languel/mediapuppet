@@ -37,6 +37,11 @@ export const TARGET_PROPERTY_OPTIONS = {
     "transform.rotation",
     "physics.mass",
   ],
+  anchor: [
+    "world.x",
+    "world.y",
+    "pinned",
+  ],
   connection: [
     "config.stiffness",
     "config.damping",
@@ -49,6 +54,11 @@ export const TARGET_PROPERTY_OPTIONS = {
     "settings.gravity.y",
     "settings.physicsEnabled",
     "settings.gravityEnabled",
+    "settings.allowPartOverlap",
+    "settings.airDrag",
+    "settings.angularDrag",
+    "settings.maxLinearSpeed",
+    "settings.maxAngularSpeed",
   ],
 };
 
@@ -112,9 +122,15 @@ const DEFAULT_MAPPING_TRANSFORM = {
 const DEFAULT_SETTINGS = {
   mode: "editor",
   physicsEnabled: false,
+  simPaused: false,
   gravityEnabled: false,
   mappingsEnabled: false,
   gravity: { x: 0, y: 1 },
+  allowPartOverlap: true,
+  airDrag: 0.06,
+  angularDrag: 0.12,
+  maxLinearSpeed: 950,
+  maxAngularSpeed: 3.4,
   snap: false,
   mediapipeVisualsEnabled: true,
 };
@@ -139,7 +155,7 @@ export class Part {
       ...DEFAULT_PART_PHYSICS,
       ...(data.physics ?? {}),
     };
-    this.anchors = clone(data.anchors ?? []);
+    this.anchors = (data.anchors ?? []).map((anchor) => normalizeAnchor(anchor));
     touchIdCounter(this.id);
   }
 
@@ -259,6 +275,8 @@ export class Puppet {
   }
 
   removePart(partId) {
+    const removedPart = this.parts.find((part) => part.id === partId) ?? null;
+    const removedAnchorIds = new Set((removedPart?.anchors ?? []).map((anchor) => anchor.id));
     this.parts = this.parts.filter((part) => part.id !== partId);
     this.connections = this.connections.filter(
       (connection) =>
@@ -267,6 +285,9 @@ export class Puppet {
     this.mappings = this.mappings.filter((mapping) => {
       if (mapping.target.type === "part") {
         return mapping.target.id !== partId;
+      }
+      if (mapping.target.type === "anchor") {
+        return !removedAnchorIds.has(mapping.target.id);
       }
       return true;
     });
@@ -278,6 +299,34 @@ export class Puppet {
 
   getConnectionById(connectionId) {
     return this.connections.find((connection) => connection.id === connectionId) ?? null;
+  }
+
+  getAnchorTarget(anchorId) {
+    for (const part of this.parts) {
+      const anchor = part.anchors.find((entry) => entry.id === anchorId);
+      if (anchor) return { part, anchor };
+    }
+    return null;
+  }
+
+  removeAnchor(partId, anchorId) {
+    const part = this.getPartById(partId);
+    if (!part) return false;
+    const previousLength = part.anchors.length;
+    part.anchors = part.anchors.filter((anchor) => anchor.id !== anchorId);
+    if (part.anchors.length === previousLength) return false;
+
+    this.connections = this.connections.filter(
+      (connection) =>
+        !(
+          (connection.a.partId === partId && connection.a.anchorId === anchorId) ||
+          (connection.b.partId === partId && connection.b.anchorId === anchorId)
+        )
+    );
+    this.mappings = this.mappings.filter(
+      (mapping) => !(mapping.target.type === "anchor" && mapping.target.id === anchorId)
+    );
+    return true;
   }
 
   addMapping(mapping) {
@@ -338,7 +387,9 @@ function migrateDocument(doc = {}) {
     return {
       ...part,
       shape,
-      anchors: Array.isArray(part.anchors) ? part.anchors : [],
+      anchors: Array.isArray(part.anchors)
+        ? part.anchors.map((anchor) => normalizeAnchor(anchor))
+        : [],
     };
   });
 
@@ -382,4 +433,26 @@ function getDefaultConnectionConfig(kind, config = {}) {
     minAngle: defaults(config.minAngle, -Math.PI),
     maxAngle: defaults(config.maxAngle, Math.PI),
   };
+}
+
+function normalizeAnchor(anchor = {}) {
+  const id = anchor.id ?? createId("anchor");
+  touchIdCounter(id);
+  return {
+    ...anchor,
+    id,
+    x: defaults(anchor.x, 0),
+    y: defaults(anchor.y, 0),
+    pinned: defaults(anchor.pinned, true),
+    pin: normalizePin(anchor.pin),
+  };
+}
+
+function normalizePin(pin) {
+  const x = Number(pin?.x);
+  const y = Number(pin?.y);
+  if (Number.isFinite(x) && Number.isFinite(y)) {
+    return { x, y };
+  }
+  return null;
 }

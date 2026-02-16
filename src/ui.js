@@ -10,6 +10,8 @@ export class UIController {
     this.toolButtons = [...document.querySelectorAll("[data-tool]")];
 
     this.statusText = document.getElementById("status-text");
+    this.undoButton = document.getElementById("undo-action");
+    this.redoButton = document.getElementById("redo-action");
     this.newButton = document.getElementById("new-puppet");
     this.exampleButton = document.getElementById("load-example");
     this.saveButton = document.getElementById("save-puppet");
@@ -19,7 +21,15 @@ export class UIController {
     this.togglePhysics = document.getElementById("toggle-physics");
     this.toggleGravity = document.getElementById("toggle-gravity");
     this.toggleMappings = document.getElementById("toggle-mappings");
+    this.toggleOverlap = document.getElementById("toggle-overlap");
+    this.runtimeAirDrag = document.getElementById("runtime-air-drag");
+    this.runtimeAngularDrag = document.getElementById("runtime-angular-drag");
+    this.runtimeMaxLinearSpeed = document.getElementById("runtime-max-linear-speed");
+    this.runtimeMaxAngularSpeed = document.getElementById("runtime-max-angular-speed");
+    this.pauseSimulation = document.getElementById("pause-simulation");
     this.resetSimulation = document.getElementById("reset-simulation");
+    this.relaxIterations = document.getElementById("relax-iterations");
+    this.relaxSimulation = document.getElementById("relax-simulation");
 
     this.selectedMeta = document.getElementById("selected-meta");
     this.partName = document.getElementById("part-name");
@@ -88,6 +98,9 @@ export class UIController {
       button.addEventListener("click", () => this.callbacks.onToolChange?.(button.dataset.tool));
     }
 
+    this.undoButton.addEventListener("click", () => this.callbacks.onUndo?.());
+    this.redoButton.addEventListener("click", () => this.callbacks.onRedo?.());
+
     this.newButton.addEventListener("click", () => this.callbacks.onNewPuppet?.());
     this.exampleButton.addEventListener("click", () => this.callbacks.onLoadExample?.());
     this.saveButton.addEventListener("click", () => this.callbacks.onSavePuppet?.());
@@ -107,8 +120,35 @@ export class UIController {
     this.toggleMappings.addEventListener("change", () => {
       this.callbacks.onRuntimeToggle?.("mappingsEnabled", this.toggleMappings.checked);
     });
+    this.toggleOverlap.addEventListener("change", () => {
+      this.callbacks.onRuntimeToggle?.("allowPartOverlap", this.toggleOverlap.checked);
+    });
+    this.runtimeAirDrag.addEventListener("change", () => {
+      this.callbacks.onRuntimeToggle?.("airDrag", Number(this.runtimeAirDrag.value));
+    });
+    this.runtimeAngularDrag.addEventListener("change", () => {
+      this.callbacks.onRuntimeToggle?.("angularDrag", Number(this.runtimeAngularDrag.value));
+    });
+    this.runtimeMaxLinearSpeed.addEventListener("change", () => {
+      this.callbacks.onRuntimeToggle?.(
+        "maxLinearSpeed",
+        Number(this.runtimeMaxLinearSpeed.value)
+      );
+    });
+    this.runtimeMaxAngularSpeed.addEventListener("change", () => {
+      this.callbacks.onRuntimeToggle?.(
+        "maxAngularSpeed",
+        Number(this.runtimeMaxAngularSpeed.value)
+      );
+    });
     this.resetSimulation.addEventListener("click", () => {
       this.callbacks.onResetSimulation?.();
+    });
+    this.pauseSimulation.addEventListener("click", () => {
+      this.callbacks.onPauseSimulation?.();
+    });
+    this.relaxSimulation.addEventListener("click", () => {
+      this.callbacks.onRelaxSimulation?.(Number(this.relaxIterations.value) || 24);
     });
 
     this.partName.addEventListener("input", () => {
@@ -209,21 +249,48 @@ export class UIController {
     this.togglePhysics.checked = Boolean(settings.physicsEnabled);
     this.toggleGravity.checked = Boolean(settings.gravityEnabled);
     this.toggleMappings.checked = Boolean(settings.mappingsEnabled);
+    this.toggleOverlap.checked = Boolean(settings.allowPartOverlap);
+    this.runtimeAirDrag.value = String(settings.airDrag ?? 0.06);
+    this.runtimeAngularDrag.value = String(settings.angularDrag ?? 0.12);
+    this.runtimeMaxLinearSpeed.value = String(settings.maxLinearSpeed ?? 950);
+    this.runtimeMaxAngularSpeed.value = String(settings.maxAngularSpeed ?? 3.4);
+    this.setPauseState(Boolean(settings.simPaused));
 
     const editorLocked = mode === "editor";
+    const physicsLocked = editorLocked || !settings.physicsEnabled;
     this.toggleMappings.disabled = editorLocked;
     this.togglePhysics.disabled = editorLocked;
-    this.toggleGravity.disabled = editorLocked || !settings.physicsEnabled;
+    this.toggleGravity.disabled = physicsLocked;
+    this.toggleOverlap.disabled = physicsLocked;
+    this.runtimeAirDrag.disabled = physicsLocked;
+    this.runtimeAngularDrag.disabled = physicsLocked;
+    this.runtimeMaxLinearSpeed.disabled = physicsLocked;
+    this.runtimeMaxAngularSpeed.disabled = physicsLocked;
+    this.pauseSimulation.disabled = physicsLocked;
+    this.relaxIterations.disabled = physicsLocked;
+    this.relaxSimulation.disabled = physicsLocked;
     this.resetSimulation.disabled = editorLocked;
+  }
+
+  setPauseState(paused) {
+    this.pauseSimulation.textContent = paused ? "Resume Sim" : "Pause Sim";
+    this.pauseSimulation.classList.toggle("is-active", paused);
+  }
+
+  setSelectedMeta(text) {
+    this.selectedMeta.textContent = text;
+  }
+
+  setHistoryState({ canUndo, canRedo }) {
+    this.undoButton.disabled = !canUndo;
+    this.redoButton.disabled = !canRedo;
   }
 
   setSelectedPart(part) {
     if (!part) {
-      this.selectedMeta.textContent = "None selected";
       this.partName.value = "";
       return;
     }
-    this.selectedMeta.textContent = `${part.id} (${part.shape.type})`;
     this.partName.value = part.name;
     this.partFill.value = normalizeColor(part.visual.fill);
     this.partStroke.value = normalizeColor(part.visual.stroke);
