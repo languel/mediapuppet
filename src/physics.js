@@ -1,4 +1,4 @@
-import { localToWorld, polygonBounds } from "./stage.js";
+import { polygonBounds } from "./stage.js";
 
 export class PhysicsEngine {
   constructor() {
@@ -13,6 +13,9 @@ export class PhysicsEngine {
     if (this.enabled) {
       this.world.gravity.x = 0;
       this.world.gravity.y = 0;
+      this.engine.positionIterations = 10;
+      this.engine.velocityIterations = 8;
+      this.engine.constraintIterations = 6;
     }
   }
 
@@ -113,23 +116,40 @@ export class PhysicsEngine {
 
     let body = null;
     if (part.shape.type === "polygon" && part.shape.points.length >= 3) {
-      const worldPoints = part.shape.points.map((point) => localToWorld(part, point));
+      const scaledPoints = part.shape.points.map((point) => ({
+        x: point.x * (part.transform.scaleX ?? 1),
+        y: point.y * (part.transform.scaleY ?? 1),
+      }));
       const fromVertices = Matter.Bodies.fromVertices(
         part.transform.x,
         part.transform.y,
-        [worldPoints],
+        [scaledPoints],
         options,
         true
       );
       body = Array.isArray(fromVertices) ? fromVertices[0] : fromVertices;
+
+      if (!body || !Number.isFinite(body.position?.x) || !Number.isFinite(body.position?.y)) {
+        const bounds = polygonBounds(scaledPoints);
+        body = Matter.Bodies.rectangle(
+          part.transform.x,
+          part.transform.y,
+          Math.max(12, bounds.maxX - bounds.minX),
+          Math.max(12, bounds.maxY - bounds.minY),
+          options
+        );
+      }
     } else {
-      const worldPoints = part.shape.points.map((point) => localToWorld(part, point));
-      const bounds = polygonBounds(worldPoints);
+      const scaledPoints = part.shape.points.map((point) => ({
+        x: point.x * (part.transform.scaleX ?? 1),
+        y: point.y * (part.transform.scaleY ?? 1),
+      }));
+      const bounds = polygonBounds(scaledPoints);
       const width = Math.max(12, bounds.maxX - bounds.minX);
       const height = Math.max(12, bounds.maxY - bounds.minY);
       body = Matter.Bodies.rectangle(
-        (bounds.minX + bounds.maxX) * 0.5,
-        (bounds.minY + bounds.maxY) * 0.5,
+        part.transform.x,
+        part.transform.y,
         width,
         height,
         options
@@ -137,6 +157,10 @@ export class PhysicsEngine {
     }
 
     if (!body) return null;
+
+    if (Number.isFinite(part.transform.rotation)) {
+      Matter.Body.setAngle(body, part.transform.rotation);
+    }
 
     const desiredMass = Math.max(0.0001, part.physics.mass ?? 1);
     if (!body.isStatic) {
@@ -206,8 +230,18 @@ export class PhysicsEngine {
       const partB = puppet.getPartById(connection.b.partId);
       const anchorA = partA?.anchors.find((anchor) => anchor.id === connection.a.anchorId);
       const anchorB = partB?.anchors.find((anchor) => anchor.id === connection.b.anchorId);
-      if (anchorA) constraint.pointA = { x: anchorA.x, y: anchorA.y };
-      if (anchorB) constraint.pointB = { x: anchorB.x, y: anchorB.y };
+      if (anchorA) {
+        constraint.pointA = {
+          x: anchorA.x * (partA.transform.scaleX ?? 1),
+          y: anchorA.y * (partA.transform.scaleY ?? 1),
+        };
+      }
+      if (anchorB) {
+        constraint.pointB = {
+          x: anchorB.x * (partB.transform.scaleX ?? 1),
+          y: anchorB.y * (partB.transform.scaleY ?? 1),
+        };
+      }
 
       if (connection.kind === "spring") {
         constraint.length = connection.config.restLength ?? 90;
@@ -260,7 +294,12 @@ export class PhysicsEngine {
 
 function getAnchorLocal(part, anchorId) {
   const match = part.anchors.find((anchor) => anchor.id === anchorId);
-  if (match) return { x: match.x, y: match.y };
+  if (match) {
+    return {
+      x: match.x * (part.transform.scaleX ?? 1),
+      y: match.y * (part.transform.scaleY ?? 1),
+    };
+  }
   return { x: 0, y: 0 };
 }
 

@@ -36,6 +36,7 @@ Mediapuppet is built around one stage shared by three modes:
 - `J`: create joint
 - `S`: create spring
 - `M`: mapping tool
+- `E`: erase part/connection/anchor
 - `Space`: pan stage while dragging
 
 ## Drawing Model
@@ -53,8 +54,15 @@ You can drop an image file onto a selected closed part to texture it.
 
 - `joint` constraints (with min/max angle and stiffness/damping)
 - `spring` constraints (rest length + stiffness/damping)
+- defaults are initialized from the current anchor distance to avoid startup explosions in perform mode
 
 Anchors are local points on parts and are used by connections.
+
+## Simulation Controls
+
+- `Reset Sim` restores all parts to their pre-perform pose.
+- Switching from `perform` back to `editor` also resets to the pre-perform pose.
+- In `perform` mode, selection is non-destructive (no direct dragging edits).
 
 ## Mapping Studio
 

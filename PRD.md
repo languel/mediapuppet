@@ -101,6 +101,7 @@ Default runtime settings:
 
 - [x] Tool palette with visible active tool
 - [x] Shortcut map (`V`, `P`, `A`, `J`, `S`, `M`, `Space`)
+- [x] Shortcut map includes erase (`E`) and non-destructive perform interaction
 - [x] Draw-part flow with immediate naming
 - [x] Freehand/polyline stroke capture for part creation
 - [x] Dynamic curve simplification while drawing
@@ -110,6 +111,7 @@ Default runtime settings:
 - [x] Spring creation between anchors/parts
 - [x] Modal system for mapping and connection config
 - [x] Settings/config panel for global toggles and defaults
+- [x] Reset simulation control (restore pre-perform pose)
 
 ## Physics and Mapping Checklist
 
@@ -180,6 +182,7 @@ Default runtime settings:
 - [x] User can start from a selected part/connection target and assign a MediaPipe feature.
 - [x] User can use at least one derived operator (`speed`, `angle`, or `distance`) in a mapping.
 - [x] User can switch to perform mode and see mapped/physical motion.
+- [x] User can reset simulation to pre-perform pose for continued editing.
 - [x] User can save and reload the puppet without data loss in v0 fields.
 
 ## Progress Log
@@ -191,3 +194,4 @@ Default runtime settings:
 | 2026-02-16 | M1 scaffold implemented | done | Added runnable web app skeleton with flat modules, stage pan/zoom, part draw/select/move, save/load, and mapping schema UI |
 | 2026-02-16 | Stroke-based part drawing implemented | done | Replaced rectangle draft with simplified freehand/polyline capture; closed loops become polygon mask containers |
 | 2026-02-16 | Full v0 implementation completed | done | Added rigging tools, modal workflows, mapping engine, input learning, physics integration, adapter scaffolds, migration, and starter example docs/assets |
+| 2026-02-16 | Perform stability + reset/erase pass | done | Initialized spring/joint distances from actual anchor spacing, added reset simulation control, and added erase tool flow |

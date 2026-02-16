@@ -19,6 +19,7 @@ export class UIController {
     this.togglePhysics = document.getElementById("toggle-physics");
     this.toggleGravity = document.getElementById("toggle-gravity");
     this.toggleMappings = document.getElementById("toggle-mappings");
+    this.resetSimulation = document.getElementById("reset-simulation");
 
     this.selectedMeta = document.getElementById("selected-meta");
     this.partName = document.getElementById("part-name");
@@ -105,6 +106,9 @@ export class UIController {
     });
     this.toggleMappings.addEventListener("change", () => {
       this.callbacks.onRuntimeToggle?.("mappingsEnabled", this.toggleMappings.checked);
+    });
+    this.resetSimulation.addEventListener("click", () => {
+      this.callbacks.onResetSimulation?.();
     });
 
     this.partName.addEventListener("input", () => {
@@ -210,6 +214,7 @@ export class UIController {
     this.toggleMappings.disabled = editorLocked;
     this.togglePhysics.disabled = editorLocked;
     this.toggleGravity.disabled = editorLocked || !settings.physicsEnabled;
+    this.resetSimulation.disabled = editorLocked;
   }
 
   setSelectedPart(part) {

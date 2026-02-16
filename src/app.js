@@ -59,6 +59,7 @@ const state = {
   latestMappingPreviews: [],
   lastTickMs: performance.now(),
   learnSession: null,
+  simulationSnapshot: null,
 };
 
 const ui = new UIController(
@@ -87,6 +88,7 @@ const ui = new UIController(
     onTemplateClick: onTemplateClick,
     onConnectionModalSave: applyConnectionModal,
     onMappingModalApply: applyMappingModal,
+    onResetSimulation: resetSimulation,
   },
   {
     mappingOperators: MAPPING_OPERATORS,
@@ -102,6 +104,7 @@ selectPart(null);
 selectConnection(null);
 refreshPanelData();
 onMappingDraftChanged(ui.readMappingDraft());
+captureSimulationSnapshot();
 ui.setStatus("Ready. Use P for freehand parts, A for anchors, J/S for connections, and M for mapping.");
 
 bindKeyboard();
@@ -234,6 +237,11 @@ function onPointerDown(event) {
 
   if (state.tool === "map") {
     handleMapPointerDown(world);
+    return;
+  }
+
+  if (state.tool === "erase") {
+    handleErasePointerDown(world);
   }
 }
 
@@ -307,11 +315,13 @@ function handleSelectPointerDown(world) {
   if (part) {
     selectPart(part.id);
     selectConnection(null);
-    state.pointer.draggingPart = {
-      partId: part.id,
-      startWorld: world,
-      startTransform: { x: part.transform.x, y: part.transform.y },
-    };
+    if (state.mode === "editor") {
+      state.pointer.draggingPart = {
+        partId: part.id,
+        startWorld: world,
+        startTransform: { x: part.transform.x, y: part.transform.y },
+      };
+    }
     return;
   }
 
@@ -411,10 +421,38 @@ function createConnectionBetweenParts(
 ) {
   const sourceAnchorId = ensureAnchorOnPart(sourcePart, sourceWorldPoint);
   const targetAnchorId = ensureAnchorOnPart(targetPart, targetWorldPoint);
+  const sourceAnchor = sourcePart.anchors.find((anchor) => anchor.id === sourceAnchorId);
+  const targetAnchor = targetPart.anchors.find((anchor) => anchor.id === targetAnchorId);
+  const sourceAnchorWorld = sourceAnchor
+    ? localToWorld(sourcePart, sourceAnchor)
+    : { ...sourceWorldPoint };
+  const targetAnchorWorld = targetAnchor
+    ? localToWorld(targetPart, targetAnchor)
+    : { ...targetWorldPoint };
+  const distance = Math.max(0, distanceBetween(sourceAnchorWorld, targetAnchorWorld));
+  const connectionDistance =
+    kind === "joint" && distance < 16 / state.viewport.zoom ? 0 : distance;
+
+  const config =
+    kind === "spring"
+      ? {
+          stiffness: 0.18,
+          damping: 0.14,
+          restLength: connectionDistance,
+        }
+      : {
+          stiffness: 0.92,
+          damping: 0.08,
+          length: connectionDistance,
+          minAngle: -Math.PI,
+          maxAngle: Math.PI,
+        };
+
   const connection = new Connection({
     kind,
     a: { partId: sourcePart.id, anchorId: sourceAnchorId },
     b: { partId: targetPart.id, anchorId: targetAnchorId },
+    config,
   });
 
   state.puppet.addConnection(connection);
@@ -489,6 +527,51 @@ function handleMapPointerDown(world) {
   ui.setStatus("Map tool: click a part/connection to target.");
 }
 
+function handleErasePointerDown(world) {
+  if (state.mode !== "editor") {
+    ui.setStatus("Erase is available in Editor mode.");
+    return;
+  }
+
+  const anchorHit = findClosestAnchor(world, 10 / state.viewport.zoom);
+  if (anchorHit) {
+    const part = state.puppet.getPartById(anchorHit.partId);
+    if (part) {
+      part.anchors = part.anchors.filter((anchor) => anchor.id !== anchorHit.anchorId);
+      state.puppet.connections = state.puppet.connections.filter(
+        (connection) =>
+          !(
+            (connection.a.partId === part.id && connection.a.anchorId === anchorHit.anchorId) ||
+            (connection.b.partId === part.id && connection.b.anchorId === anchorHit.anchorId)
+          )
+      );
+      physicsEngine.invalidate();
+      refreshPanelData();
+      ui.setStatus(`Erased anchor ${anchorHit.anchorId} and dependent connections.`);
+      return;
+    }
+  }
+
+  const connection = findConnectionNearPoint(world, 10 / state.viewport.zoom);
+  if (connection) {
+    removeConnection(connection.id);
+    ui.setStatus(`Erased connection ${connection.id}.`);
+    return;
+  }
+
+  const part = findTopPart(world);
+  if (part) {
+    state.puppet.removePart(part.id);
+    if (state.selectedPartId === part.id) selectPart(null);
+    physicsEngine.invalidate();
+    refreshPanelData();
+    ui.setStatus(`Erased part ${part.name}.`);
+    return;
+  }
+
+  ui.setStatus("Erase tool: click a part, connection, or anchor.");
+}
+
 function ensureAnchorOnPart(part, worldPoint) {
   const threshold = 11 / state.viewport.zoom;
   const nearest = nearestAnchor(part, worldPoint);
@@ -526,6 +609,22 @@ function findPartsAtPoint(worldPoint) {
   return hits;
 }
 
+function findClosestAnchor(worldPoint, tolerance) {
+  let best = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const part of state.puppet.parts) {
+    for (const anchor of part.anchors ?? []) {
+      const world = localToWorld(part, anchor);
+      const distance = distanceBetween(worldPoint, world);
+      if (distance < tolerance && distance < bestDistance) {
+        best = { partId: part.id, anchorId: anchor.id };
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
 function findConnectionNearPoint(worldPoint, tolerance) {
   let best = null;
   let bestDistance = Number.POSITIVE_INFINITY;
@@ -555,6 +654,12 @@ function getConnectionWorldEndpoints(connection) {
 }
 
 function setMode(mode) {
+  const previousMode = state.mode;
+  if (previousMode !== "perform" && mode === "perform") {
+    captureSimulationSnapshot();
+    physicsEngine.invalidate();
+  }
+
   state.mode = mode;
   state.puppet.settings.mode = mode;
 
@@ -574,6 +679,15 @@ function setMode(mode) {
 
   ui.setMode(mode);
   ui.setRuntime(state.puppet.settings, state.mode);
+
+  if (mode === "perform" && physicsEngine.enabled) {
+    physicsEngine.pushTransformsFromPuppet(state.puppet);
+  }
+
+  if (previousMode === "perform" && mode === "editor" && applySimulationSnapshot()) {
+    ui.setStatus("Mode switched to editor. Simulation reset to pre-perform pose.");
+    return;
+  }
   ui.setStatus(`Mode switched to ${mode}.`);
 }
 
@@ -594,6 +708,10 @@ function setTool(tool) {
     ui.setStatus("Spring tool: drag from one part to another.");
     return;
   }
+  if (tool === "erase") {
+    ui.setStatus("Erase tool: click anchor, connection, or part to remove.");
+    return;
+  }
   ui.setStatus(`Tool: ${tool}`);
 }
 
@@ -606,8 +724,59 @@ function setRuntimeToggle(key, value) {
   state.puppet.settings[key] = value;
   if (key === "physicsEnabled" && !value) {
     state.puppet.settings.gravityEnabled = false;
+  } else if (key === "physicsEnabled" && value) {
+    captureSimulationSnapshot();
+    physicsEngine.invalidate();
+    if (physicsEngine.enabled) {
+      physicsEngine.pushTransformsFromPuppet(state.puppet);
+    }
   }
   ui.setRuntime(state.puppet.settings, state.mode);
+}
+
+function captureSimulationSnapshot() {
+  state.simulationSnapshot = {
+    parts: state.puppet.parts.map((part) => ({
+      id: part.id,
+      transform: {
+        x: part.transform.x,
+        y: part.transform.y,
+        rotation: part.transform.rotation,
+        scaleX: part.transform.scaleX,
+        scaleY: part.transform.scaleY,
+      },
+    })),
+  };
+}
+
+function applySimulationSnapshot() {
+  if (!state.simulationSnapshot) return false;
+  const byId = new Map(state.simulationSnapshot.parts.map((entry) => [entry.id, entry]));
+  for (const part of state.puppet.parts) {
+    const snapshotPart = byId.get(part.id);
+    if (!snapshotPart) continue;
+    part.transform.x = snapshotPart.transform.x;
+    part.transform.y = snapshotPart.transform.y;
+    part.transform.rotation = snapshotPart.transform.rotation;
+    part.transform.scaleX = snapshotPart.transform.scaleX;
+    part.transform.scaleY = snapshotPart.transform.scaleY;
+  }
+  physicsEngine.invalidate();
+  if (physicsEngine.enabled) {
+    physicsEngine.pushTransformsFromPuppet(state.puppet);
+  }
+  return true;
+}
+
+function resetSimulation() {
+  if (!state.simulationSnapshot) {
+    captureSimulationSnapshot();
+  }
+  if (applySimulationSnapshot()) {
+    ui.setStatus("Simulation reset to pre-perform snapshot.");
+  } else {
+    ui.setStatus("No simulation snapshot available yet.");
+  }
 }
 
 function selectPart(partId) {
@@ -867,6 +1036,7 @@ function createNewPuppet() {
   setMode("editor");
   setTool("select");
   physicsEngine.invalidate();
+  captureSimulationSnapshot();
   refreshPanelData();
   ui.setStatus("Created new puppet.");
 }
@@ -878,6 +1048,7 @@ function loadExamplePuppet() {
   setMode("editor");
   setTool("select");
   physicsEngine.invalidate();
+  captureSimulationSnapshot();
   refreshPanelData();
   ui.setStatus("Loaded starter example puppet.");
 }
@@ -906,6 +1077,7 @@ async function loadPuppetFromFile(file) {
     setMode(state.puppet.settings.mode ?? "editor");
     setTool("select");
     physicsEngine.invalidate();
+    captureSimulationSnapshot();
     refreshPanelData();
     ui.setStatus(`Loaded puppet from ${file.name}.`);
   } catch {
@@ -1293,6 +1465,7 @@ function getShortcutTool(event) {
     KeyJ: "joint",
     KeyS: "spring",
     KeyM: "map",
+    KeyE: "erase",
   };
   if (toolByCode[event.code]) return toolByCode[event.code];
   const key = String(event.key ?? "").toLowerCase();
@@ -1303,6 +1476,7 @@ function getShortcutTool(event) {
     j: "joint",
     s: "spring",
     m: "map",
+    e: "erase",
   };
   return toolByKey[key] ?? null;
 }
