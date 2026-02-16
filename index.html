@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mediapuppet</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Mediapuppet</h1>
+        <p>Draw-first puppet editor and performance sandbox</p>
+      </div>
+
+      <div class="cluster" id="mode-cluster" aria-label="Mode">
+        <button data-mode="editor" class="chip is-active">Editor</button>
+        <button data-mode="map" class="chip">Map</button>
+        <button data-mode="perform" class="chip">Perform</button>
+      </div>
+
+      <div class="cluster" id="tool-cluster" aria-label="Tools">
+        <button data-tool="select" class="chip is-active">Select (V)</button>
+        <button data-tool="part" class="chip">Part (P)</button>
+        <button data-tool="anchor" class="chip">Anchor (A)</button>
+        <button data-tool="joint" class="chip">Joint (J)</button>
+        <button data-tool="spring" class="chip">Spring (S)</button>
+        <button data-tool="map" class="chip">Map (M)</button>
+      </div>
+
+      <div class="cluster">
+        <button id="new-puppet" class="chip">New</button>
+        <button id="save-puppet" class="chip">Save JSON</button>
+        <button id="load-puppet" class="chip">Load JSON</button>
+        <input id="load-input" type="file" accept="application/json" class="hidden" />
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-wrap" id="stage-wrap">
+        <canvas id="stage" aria-label="Puppet stage"></canvas>
+        <div class="status" id="status-text">Ready</div>
+      </section>
+
+      <aside class="panel">
+        <section class="card">
+          <h2>Runtime</h2>
+          <label><input id="toggle-physics" type="checkbox" /> Physics enabled</label>
+          <label><input id="toggle-gravity" type="checkbox" /> Gravity enabled</label>
+          <label><input id="toggle-mappings" type="checkbox" /> Mappings enabled</label>
+        </section>
+
+        <section class="card">
+          <h2>Selected Part</h2>
+          <p id="selected-meta">None selected</p>
+          <label>
+            Name
+            <input id="part-name" type="text" placeholder="Part name" />
+          </label>
+          <label>
+            Fill
+            <input id="part-fill" type="color" value="#f6d08a" />
+          </label>
+          <p class="hint">Tip: Drag an image file onto the stage to texture the selected part.</p>
+        </section>
+
+        <section class="card">
+          <h2>Mapping Studio (v0)</h2>
+          <label>
+            Authoring Flow
+            <select id="mapping-flow">
+              <option value="source-first">Source first</option>
+              <option value="target-first">Target first</option>
+            </select>
+          </label>
+
+          <label>
+            Stream
+            <select id="mapping-stream"></select>
+          </label>
+
+          <label>
+            Feature
+            <select id="mapping-feature"></select>
+          </label>
+
+          <label>
+            Operator
+            <select id="mapping-operator"></select>
+          </label>
+
+          <label>
+            Target Part
+            <select id="mapping-target-part"></select>
+          </label>
+
+          <label>
+            Target Property
+            <select id="mapping-target-prop">
+              <option value="transform.x">X Position</option>
+              <option value="transform.y">Y Position</option>
+              <option value="transform.rotation">Rotation</option>
+              <option value="physics.mass">Mass</option>
+            </select>
+          </label>
+
+          <button id="add-mapping" class="chip wide">Add Mapping</button>
+          <ul id="mapping-list" class="mapping-list"></ul>
+        </section>
+      </aside>
+    </main>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
